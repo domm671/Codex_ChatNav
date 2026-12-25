@@ -13,7 +13,7 @@ namespace ChatNav.Desktop;
 internal sealed partial class NavigatorView
 {
     public FloatingWindow Rail { get; } = new("ChatNav · 提问导航");
-    public FloatingWindow Panel { get; } = new("ChatNav · 回答目录", fadeIn: true);
+    public FloatingWindow Panel { get; } = new("ChatNav · 回答目录");
     public event Action<Question>? Select;
     public event Action<Target>? Jump;
     public event Action<Heading>? Fold;
@@ -23,7 +23,7 @@ internal sealed partial class NavigatorView
     readonly TextBlock footer = Label("", 12), caption = Label("", 12, true), tally = Label("", 11);
     readonly StackPanel entries = new();
     readonly Button action, prompt, answer, toggleAll;
-    readonly DockPanel foot = new();
+    readonly DockPanel foot = new(), answerRow = new();
     double bodyHeight;
     bool expandAll;
     Question? displayed;
@@ -134,7 +134,6 @@ internal sealed partial class NavigatorView
         prompt.Padding = new Thickness(7, 2, 7, 3);
         DockTo(panel, prompt, Dock.Top);
         DockTo(panel, Line(), Dock.Top);
-        var answerRow = new DockPanel();
         toggleAll = ButtonOf("FoldAll", null, "展开全部", () =>
         {
             if (displayed?.Headings.FirstOrDefault(h => h.HasChildren) is {} branch)
@@ -185,9 +184,10 @@ internal sealed partial class NavigatorView
         action.Visibility = retry ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    public void ShowQuestion(Question q, string title)
+    public void ShowQuestion(Question q, string title, bool verifying = false)
     {
-        caption.Text = title;
+        caption.Text = verifying ? title + " · 核对中" : title;
+        prompt.IsEnabled = answerRow.IsEnabled = entries.IsEnabled = !verifying;
         if (displayed?.Id == q.Id && displayed.Prompt == q.Prompt && displayed.Answer == q.Answer &&
             displayed.Headings.SequenceEqual(q.Headings))
             return;

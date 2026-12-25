@@ -9,8 +9,31 @@ using ChatNav.Windows;
 
 namespace ChatNav.Desktop;
 
+// A sidebar press can replace the entire document. Keep the last viewport edge
+// while the old layout is detached so rapid switches restart the same delay.
+internal sealed class ConversationSwitch
+{
+    int? left;
+    long until;
+    public bool Waiting(long now) => now < until;
+    public void Attach(long now)
+    {
+        left = null;
+        until = now + 450;
+    }
+    public bool Press(int x, ConversationLayout? layout, long now)
+    {
+        var edge = layout?.Left ?? left;
+        if (edge == null || x >= edge.Value) return false;
+        left = edge;
+        until = now + 700;
+        return true;
+    }
+}
+
 internal sealed class OverlayController : IDisposable
 {
+    readonly ConversationSwitch switching = new();
     readonly NavigatorView ui = new();
     readonly DispatcherTimer clock = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(95) };
     readonly DispatcherTimer inputRefresh = new(DispatcherPriority.Input);
@@ -169,7 +192,9 @@ internal sealed class OverlayController : IDisposable
             tracking = true;
             previous = window;
             refreshAt = 0;
+            switching.Attach(Environment.TickCount64);
         }
+        if (switching.Waiting(Environment.TickCount64)) return;
         if (window != previous)
         {
             down = pending = null;
@@ -234,7 +259,7 @@ internal sealed class OverlayController : IDisposable
 
     void UpdateMouse()
     {
-        bool needed = !disposed && tracking && (searching || layout != null);
+        bool needed = !disposed && tracking && (searching || layout != null || switching.Waiting(Environment.TickCount64));
         if (needed && !watching)
             watching = Native.WatchMouse(ui.Rail.Handle);
         if (!needed && watching)
@@ -254,12 +279,26 @@ internal sealed class OverlayController : IDisposable
             hit = null;
         if ((flags & 1) != 0)
         {
+            if (pending != null && ui.Panel.IsMouseOver && hit == null)
+                return;
             down = hit;
             pending = null;
             if (hit != null && searching)
                 Cancel();
             if (hit == null && Native.OverHost(host, point))
             {
+                if (switching.Press(point.X, layout, Environment.TickCount64))
+                {
+                    queue.Observe(null);
+                    open = null;
+                    view = null;
+                    layout = null;
+                    Cancel();
+                    ui.Rail.Hide();
+                    ui.Panel.Hide();
+                    refreshAt = 0;
+                    return;
+                }
                 if (open != null || searching)
                     Dismiss();
                 RefreshSoon(140);
@@ -274,14 +313,15 @@ internal sealed class OverlayController : IDisposable
         // ChatGPT owns the jump. Revalidate the selection after the click.
         Cancel();
         open = null;
-        ui.Panel.Hide();
         pending = hit;
         candidate = null;
-        bool direct = view?.Complete == true && view.Questions.Length == start.Value.Count;
-        // If the reader is already at the tail, no scrolling needs to settle before the first check.
-        bool atTail = start.Value.Index == start.Value.Count - 1 && view?.EndKnown == true &&
-                      layout?.ScrollPercent >= 99.99;
-        int wait = direct || atTail ? 32 : 155;
+        nativeIndex = start.Value.Index;
+        var preview = start.Value.Preview(layout!, view!);
+        if (preview != null)
+            Draw(previous, preview);
+        else
+            ui.Panel.Hide();
+        int wait = preview != null ? 32 : 90;
         refreshAt = Environment.TickCount64 + wait;
         RefreshSoon(wait);
         pendingUntil = refreshAt + 1500;
@@ -314,13 +354,13 @@ internal sealed class OverlayController : IDisposable
         Request(w => w.JumpAsync(target, JumpBudget), target, scroll: true);
     }
 
-    void Draw(Native.Rect window)
+    void Draw(Native.Rect window, Question? preview = null)
     {
         if (view == null || layout == null || view.Questions.IsEmpty || !tracking)
             return;
         var region = layout;
         var pos = Math.Clamp(view.WindowStart + region.ActiveIndex, 0, view.Questions.Length - 1);
-        var selected = view.Questions.FirstOrDefault(q => q.Id == open);
+        var selected = preview ?? view.Questions.FirstOrDefault(q => q.Id == open);
         if (selected == null)
             open = null;
         if (selected != null)
@@ -328,7 +368,7 @@ internal sealed class OverlayController : IDisposable
             var label = selected.Number.HasValue
                             ? $"第 {selected.Number} 条提问"
                             : $"已加载 · {view.Questions.IndexOf(selected)+1}   /   {view.Questions.Length}";
-            ui.ShowQuestion(selected, view.IsChatSnapshot ? label + " · 历史快照" : label);
+            ui.ShowQuestion(selected, view.IsChatSnapshot ? label + " · 历史快照" : label, preview != null);
         }
         double scale = Math.Max(1, Native.GetDpiForWindow(host) / 96.0);
         if (Reusing)
@@ -423,12 +463,13 @@ internal sealed class OverlayController : IDisposable
         queue.Observe(view.Complete ? null : reader?.MissingHistory);
         UpdateMouse();
         int? opened = null;
+        Question? preview = null;
         if (passive && pending is {} click)
         {
             pending = null;
             if (click.Session == next.Session && Environment.TickCount64 <= pendingUntil)
             {
-                var question = click.Resolve(next, view, Math.Max(1, Native.GetDpiForWindow(host) / 96.0));
+                var question = click.Resolve(next, view, Math.Max(1, Native.GetDpiForWindow(host) / 96.0), out bool atPrompt);
                 bool direct = view.Complete && view.Questions.Length == click.Count &&
                               next.BuiltIn?.Buttons.Length == click.Count;
                 if (question != null && (direct || candidate == question.Id))
@@ -441,8 +482,14 @@ internal sealed class OverlayController : IDisposable
                 {
                     candidate = question?.Id;
                     pending = click;
-                    refreshAt = Environment.TickCount64 + 80;
-                    RefreshSoon(80);
+                    if (question != null && ((atPrompt && view.Complete) || click.Preview(next, view)?.Id == question.Id))
+                    {
+                        nativeIndex = click.Index + next.BuiltIn!.Buttons.Length - click.Count;
+                        preview = question;
+                    }
+                    int delay = question == null ? 80 : 32;
+                    refreshAt = Environment.TickCount64 + delay;
+                    RefreshSoon(delay);
                 }
             }
         }
@@ -465,7 +512,7 @@ internal sealed class OverlayController : IDisposable
                 open = target.QuestionId;
             ui.SetStatus(message, again);
         }
-        Draw(previous);
+        Draw(previous, preview);
         if (opened.HasValue && ui.Panel.IsVisible)
             NativeOpened?.Invoke(opened.Value);
         Completed?.Invoke(result.Status, result.Steps);

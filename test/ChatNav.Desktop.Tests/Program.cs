@@ -167,6 +167,17 @@ internal static class Checks
             Buttons = [new(-300, 200, -264, 210), new(-300, 210, -264, 220), new(-300, 220, -264, 230)]
         };
         var region = new ConversationLayout(session, 1, -320, 100, 720, 1100, 0, 0, 3, strip);
+        var switching = new ConversationSwitch();
+        switching.Attach(100);
+        Require(switching.Waiting(549) && !switching.Waiting(550), "delay initial scan on attachment");
+        Require(!switching.Press(-320, region, 600) && !switching.Press(-299, region, 600) &&
+                !switching.Waiting(600), "body and official rail retain their input timing");
+        Require(switching.Press(-321, region, 700) && switching.Waiting(1399) && !switching.Waiting(1400),
+                "sidebar press defers the full capture");
+        Require(switching.Press(-400, region, 1500) && switching.Press(-500, null, 2100) &&
+                switching.Waiting(2799) && !switching.Waiting(2800), "rapid switches wait for the last press");
+        switching.Attach(2900);
+        Require(!switching.Press(-400, null, 3400), "window change forgets previous sidebar geometry");
         var click = NativeSelection.Hit(region, new(-299, 210))!.Value;
         Require(click.Index == 1 && click.Resolve(region, view, 1)?.Prompt == "second", "signed coordinates and edge");
         Require(NativeSelection.Hit(region, new(-264, 210)) == null &&
@@ -178,12 +189,24 @@ internal static class Checks
                 "unverified strip falls back");
         var old = region with { BuiltIn = strip with { Buttons = strip.Buttons.RemoveAt(2) } };
         var earlier = NativeSelection.Hit(old, new(-299, 211))!.Value;
-        Require(earlier.Resolve(region with { PromptTops = [-900, -500, 27] }, view, 1)?.Prompt == "third",
+        Require(earlier.Resolve(region with { PromptTops = [-900, -500, 27] }, view, 1, out bool atPrompt)?.Prompt == "third" && atPrompt,
                 "prepended history uses actual landing");
         Require(earlier.Resolve(region with { PromptTops = [27, 600, 900] }, view, 1) == null &&
                 earlier.Resolve(region with { PromptTops = [-200, 21, 46] }, view, 1) == null,
                 "reject stale or ambiguous landing");
         var tail = NativeSelection.Hit(region, new(-299, 225))!.Value;
+        Require(earlier.Resolve(old with { ScrollPercent = 100 }, view, 1, out bool inferred)?.Prompt == "third" &&
+                !inferred, "tail inference alone is not a measured prompt landing");
+        var partial = view with { StartKnown = false };
+        Require(click.Preview(region, view)?.Prompt == "second", "complete map previews clicked question");
+        Require(click.Preview(region, partial) == null && click.Preview(old, view) == null &&
+                click.Preview(region, view with { Session = Guid.NewGuid() }) == null &&
+                click.Preview(region, view with { Sequence = 2 }) == null,
+                "no speculative preview across missing or stale anchors");
+        Require(tail.Preview(region with { ScrollPercent = 100 }, partial)?.Prompt == "third" &&
+                tail.Preview(region with { ScrollPercent = 50 }, partial) == null &&
+                tail.Preview(region with { ScrollPercent = 100 }, partial with { EndKnown = false }) == null,
+                "partial preview only at confirmed tail");
         Require(tail.Resolve(old with { ScrollPercent = 100 }, view, 1)?.Prompt == "third" &&
                 tail.Resolve(old with { ScrollPercent = 75 }, view, 1) == null, "shrinking timeline tail guard");
         var panel = Placement.BesideButton(region, new(-400, 0, 900, 1200), 1.5, 1200, click.Bounds);
@@ -306,6 +329,12 @@ internal static class Checks
         };
         int Headings() => Buttons(panel).Count(b => AutomationProperties.GetAutomationId(b).StartsWith("Heading-"));
         Require(Headings() == 7, "default depth");
+        ui.ShowQuestion(q, "第 3 条提问", verifying: true);
+        bool Enabled(string id) => Buttons(panel).Single(b => AutomationProperties.GetAutomationId(b) == id).IsEnabled;
+        Require(Headings() == 7 && Enabled("Close") && !Enabled("Prompt") && !Enabled("Answer") &&
+                !Enabled("Fold-2"), "preview is readable and dismissible but cannot navigate");
+        ui.ShowQuestion(q, "第 3 条提问");
+        Require(Enabled("Prompt") && Enabled("Answer") && Enabled("Fold-2"), "verified preview unlocks unchanged rows");
         Click(panel, "Fold-2");
         Relayout();
         Require(Headings() == 8, "open nested heading");
@@ -444,11 +473,13 @@ internal static class Checks
                     var elapsed = System.Diagnostics.Stopwatch.StartNew();
                     controller.ObserveButtons(1, point);
                     controller.ObserveButtons(2, point);
+                    Console.WriteLine($"simulated selection to visible preview={elapsed.ElapsedMilliseconds} ms");
+                    Require(ui.Panel.IsVisible && controller.OpenQuestion == null, "preview precedes verification");
                     int activated = await opened.Task.WaitAsync(TimeSpan.FromSeconds(3));
-                    Console.WriteLine($"simulated selection to panel request={elapsed.ElapsedMilliseconds} ms");
+                    Console.WriteLine($"simulated selection to verified panel={elapsed.ElapsedMilliseconds} ms");
                     Require(activated == region.BuiltIn.Buttons.Length && ui.Panel.IsVisible &&
                             controller.OpenQuestion == view.Questions[^1].Id && controller.Region!.ScrollPercent == region.ScrollPercent,
-                            "observer verifies current tail before opening");
+                            "observer verifies current tail before enabling navigation");
                     await Task.Delay(120);
                     Click(ui.Panel, "Close");
                     pending = new(TaskCreationOptions.RunContinuationsAsynchronously);

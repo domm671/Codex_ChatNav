@@ -26,8 +26,25 @@ internal readonly record struct NativeSelection(Guid Session, int Count, int Ind
         return result;
     }
 
-    public Question? Resolve(ConversationLayout layout, DirectoryView view, double scale)
+    // Before scrolling, the current viewport is not evidence of the target.
+    // Only a complete one-to-one map or the already visible tail is unambiguous.
+    public Question? Preview(ConversationLayout layout, DirectoryView view)
     {
+        if (!CanReuse(layout, view) || Session != view.Session || (uint)Index >= Count ||
+            layout.BuiltIn!.Buttons.Length != Count || layout.BuiltIn.Buttons[Index] != Bounds)
+            return null;
+        if (view.Complete && view.Questions.Length == Count)
+            return view.Questions[Index];
+        return Index == Count - 1 && layout.ScrollPercent >= 99.99 && view.EndKnown && !view.Questions.IsEmpty
+            ? view.Questions[^1] : null;
+    }
+
+    public Question? Resolve(ConversationLayout layout, DirectoryView view, double scale) =>
+        Resolve(layout, view, scale, out _);
+
+    public Question? Resolve(ConversationLayout layout, DirectoryView view, double scale, out bool atPrompt)
+    {
+        atPrompt = false;
         if (layout.Session != Session || view.Session != Session || view.Sequence != layout.Sequence ||
             layout.BuiltIn is not {} strip || strip.Buttons.Length == 0 || (uint)Index >= Count ||
             (strip.Buttons.Length == Count && strip.Buttons[Index] != Bounds))
@@ -63,6 +80,7 @@ internal readonly record struct NativeSelection(Guid Session, int Count, int Ind
             // A prepended page can shift the clicked ordinal only by its added size.
             if (view.Complete && (found < Index || found > Index + view.Questions.Length - Count))
                 return null;
+            atPrompt = true;
             return view.Questions[found];
         }
         // Close to the bottom the last question may not be able to scroll to the top.
