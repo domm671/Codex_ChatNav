@@ -1,0 +1,221 @@
+﻿# Local UIA probe — phase 1 (2026-12-24)
+All samples below are observations from this machine. No raw message text, IDs or titles.
+U = user boundary, A = assistant boundary, hN = heading level. Coordinates are screen pixels.
+K codes are controlled sample labels from individual builds. K0 in earlier builds marked the opening question, K7 the third main heading.
+Checks use UIA element/ancestor hit tests. Times include fixed waits. The watch timer starts before the operator switches views.
+
+## Initial Codex run: raw first-fragment match failed (superseded)
+host=True fg=True class=Chrome_WidgetWin_1 rect=0,0,2560,1392 main=True
+doc Chrome children=1 text length (cap 20)=20
+nodes=1697 ms=106 dpi=96 foreground=True minimized=False heading=28 scroll=28 scrollItem=1696 text=403 virtual=0
+region=795 p794 d24 26 region h0 SI-- (261,82,1267,1392) n12 c453 id0  pct=100.00 view=19.72 users=4 replies=6 labels=7 otherTiny=1 duplicateHeadingGroups=0
+U@-2900 A@-2785 h2K17@-2286 h3@-1913 U@-1647 A@-1532 h2K1@-1446 h2K2@-1053 h2K3@-295 h2K4@-37 h3@406 U@648 A@763 A@862 U@925 A@1051 A@1150
+selected h2 key=K17 prompt=True
+nodes=1814 ms=105 dpi=96 foreground=True minimized=False heading=29 scroll=26 scrollItem=1813 text=443 virtual=0
+result prompt: matches=2 y=-2889->-1 hit=False callMs=1 pct=41.22
+region=795 p794 d24 26 region h0 SI-- (261,82,1267,1392) n12 c453 id0  pct=41.22 view=17.56 users=4 replies=4 labels=10 otherTiny=1 duplicateHeadingGroups=0
+U@-1449 A@-1334 h3@-607 U@-319 A@-204 h2K14@-108 h3@404 U@716 A@831 h2K17@1330 h3@1703 U@1969 A@2084 h2K1@2170 h2K2@2563 h2K3@3321 h2K4@3579 h3@4022
+nodes=1814 ms=112 dpi=96 foreground=True minimized=False heading=29 scroll=26 scrollItem=1813 text=443 virtual=0
+result heading: matches=1 y=1330->1330 hit=False callMs=0 pct=41.22
+region=795 p794 d24 26 region h0 SI-- (261,82,1267,1392) n12 c453 id0  pct=41.22 view=17.56 users=4 replies=4 labels=10 otherTiny=1 duplicateHeadingGroups=0
+U@-1449 A@-1334 h3@-607 U@-319 A@-204 h2K14@-108 h3@404 U@716 A@831 h2K17@1330 h3@1703 U@1969 A@2084 h2K1@2170 h2K2@2563 h2K3@3321 h2K4@3579 h3@4022
+nodes=1670 ms=98 dpi=96 foreground=True minimized=False heading=25 scroll=26 scrollItem=1669 text=404 virtual=0
+region=795 p794 d24 26 region h0 SI-- (261,82,1267,1392) n12 c453 id0  pct=41.97 view=11.00 users=4 replies=4 labels=6 otherTiny=1 duplicateHeadingGroups=0
+U@-1981 A@-1866 h2@-1747 h3@-1026 U@-715 A@-600 h3@867 U@1087 A@1202 h3@1929 U@2217 A@2332 h2K14@2428 h3@2940
+history: first-question=False previous-heading-retained=False overlap-headings=3
+nodes=1697 ms=100 dpi=96 foreground=True minimized=False heading=28 scroll=28 scrollItem=1696 text=403 virtual=0
+restore=100.00->100.00
+
+## Codex after matching all user fragments
+host=True fg=True class=Chrome_WidgetWin_1 rect=0,0,2560,1392 main=True
+doc Chrome children=1 text length (cap 20)=20
+nodes=1708 ms=105 dpi=96 foreground=True minimized=False heading=29 scroll=29 scrollItem=1707 text=408 virtual=0
+region=795 p794 d24 26 region h0 SI-- (261,82,1267,1392) n12 c453 id0  pct=100.00 view=10.91 users=4 replies=7 labels=7 otherTiny=1 duplicateHeadingGroups=0
+U@-2999 A@-2884 h2K17@-2385 h3@-2012 U@-1746 A@-1631 h2K1@-1545 h2K2@-1152 h2K3@-394 h2K4@-136 h3@307 U@549 A@664 A@763 U@826 A@952 A@1051 A@1150
+nodes=1815 ms=105 dpi=96 foreground=True minimized=False heading=29 scroll=26 scrollItem=1814 text=443 virtual=0
+check=prompt key= startY=-2988 endY=727 hit=True elapsedWithWaitMs=553 sameTextCount=2
+nodes=1815 ms=114 dpi=96 foreground=True minimized=False heading=29 scroll=26 scrollItem=1814 text=443 virtual=0
+check=heading key= startY=1703 endY=724 hit=True elapsedWithWaitMs=570 sameTextCount=1
+region=795 p794 d24 26 region h0 SI-- (261,82,1267,1392) n12 c453 id0  pct=74.43 view=10.91 users=4 replies=4 labels=10 otherTiny=1 duplicateHeadingGroups=0
+U@-2428 A@-2313 h3@-1586 U@-1298 A@-1183 h2K14@-1087 h3@-575 U@-263 A@-148 h2K17@351 h3@724 U@990 A@1105 h2K1@1191 h2K2@1584 h2K3@2342 h2K4@2600 h3@3043
+nodes=1605 ms=94 dpi=96 foreground=True minimized=False heading=22 scroll=22 scrollItem=1604 text=384 virtual=0
+history step=1 common=0 new=2 firstQuestion=True
+region=795 p794 d24 26 region h0 SI-- (261,82,1267,1392) n12 c453 id0  pct=0.00 view=10.91 users=2 replies=2 labels=7 otherTiny=1 duplicateHeadingGroups=0
+U@114 A@330 h2K5@485 h2K6@960 h2K7@1579 h2K8@2023 h3@2087 U@2469 A@2584 h2@2703 h3@3424
+check=prompt key=K0 startY=125 endY=125 hit=True elapsedWithWaitMs=9 sameTextCount=1
+nodes=1605 ms=112 dpi=96 foreground=True minimized=False heading=22 scroll=22 scrollItem=1604 text=384 virtual=0
+check=heading key=K7 startY=1579 endY=658 hit=True elapsedWithWaitMs=560 sameTextCount=1
+first-turn prompt=True heading=True
+nodes=1708 ms=102 dpi=96 foreground=True minimized=False heading=29 scroll=29 scrollItem=1707 text=408 virtual=0
+restore=100.00->100.00
+
+## Codex step by step history
+host=True fg=True class=Chrome_WidgetWin_1 rect=0,0,2560,1392 main=True
+framework=Chrome children=1
+nodes=1882 ms=120 dpi=96 foreground=True minimized=False heading=31 scroll=31 scrollItem=1881 text=442 virtual=0
+region=941 p940 d24 26 region h0 SI-- (261,82,1267,1392) n12 c453 id0  pct=100.00 view=10.73 users=4 replies=9 labels=7 otherTiny=1 duplicateHeadingGroups=0
+U@-3197 A@-3082 h2K17@-2583 h3@-2210 U@-1944 A@-1829 h2K1@-1743 h2K2@-1350 h2K3@-592 h2K4@-334 h3@109 U@351 A@466 A@565 U@628 A@754 A@853 A@952 A@1051 A@1150
+nodes=1884 ms=109 dpi=96 foreground=True minimized=False heading=31 scroll=31 scrollItem=1883 text=442 virtual=0
+step=1 pct=89.78 users=4 overlap=4 distinctPrompts=4
+nodes=1878 ms=110 dpi=96 foreground=True minimized=False heading=26 scroll=24 scrollItem=1877 text=431 virtual=0
+step=2 pct=79.57 users=3 overlap=2 distinctPrompts=5
+nodes=1954 ms=112 dpi=96 foreground=True minimized=False heading=29 scroll=26 scrollItem=1953 text=461 virtual=0
+step=3 pct=69.35 users=4 overlap=3 distinctPrompts=6
+nodes=2054 ms=119 dpi=96 foreground=True minimized=False heading=32 scroll=28 scrollItem=2053 text=500 virtual=0
+step=4 pct=59.14 users=5 overlap=4 distinctPrompts=7
+nodes=1880 ms=111 dpi=96 foreground=True minimized=False heading=25 scroll=26 scrollItem=1879 text=440 virtual=0
+step=5 pct=48.93 users=4 overlap=4 distinctPrompts=7
+nodes=1706 ms=103 dpi=96 foreground=True minimized=False heading=21 scroll=24 scrollItem=1705 text=379 virtual=0
+step=6 pct=38.72 users=3 overlap=2 distinctPrompts=8
+nodes=1952 ms=113 dpi=96 foreground=True minimized=False heading=28 scroll=26 scrollItem=1951 text=493 virtual=0
+step=7 pct=28.51 users=4 overlap=3 distinctPrompts=9
+nodes=1837 ms=108 dpi=96 foreground=True minimized=False heading=25 scroll=24 scrollItem=1836 text=439 virtual=0
+step=8 pct=18.30 users=3 overlap=3 distinctPrompts=9
+nodes=1751 ms=104 dpi=96 foreground=True minimized=False heading=22 scroll=22 scrollItem=1750 text=404 virtual=0
+step=9 pct=8.08 users=2 overlap=2 distinctPrompts=9
+nodes=1751 ms=104 dpi=96 foreground=True minimized=False heading=22 scroll=22 scrollItem=1750 text=404 virtual=0
+step=10 pct=0.00 users=2 overlap=2 distinctPrompts=9
+sweep gaps=0 atTop=True uniquePrompts=9 controlledFirstHeading=True
+nodes=1879 ms=123 dpi=96 foreground=True minimized=False heading=31 scroll=31 scrollItem=1878 text=442 virtual=0
+restore=100.00->100.00
+
+## ChatGPT single turn, multiple-point hit test
+host=True fg=True class=Chrome_WidgetWin_1 rect=0,0,2560,1392 main=True
+framework=Chrome children=1
+nodes=1092 ms=73 dpi=96 foreground=True minimized=False heading=10 scroll=16 scrollItem=1091 text=187 virtual=0
+region=779 p778 d23 26 region h0 SI-- (261,82,2560,1392) n12 c452 id0  pct=0.00 view=43.28 users=1 replies=1 labels=5 otherTiny=1 duplicateHeadingGroups=0
+U@114 A@225 h2@333 h3@578 h2@965 h2@1302 h2@2628
+check=prompt key=K0 startY=125 endY=125 hit=True elapsedWithWaitMs=10 sameTextCount=1
+nodes=1091 ms=68 dpi=96 foreground=True minimized=False heading=10 scroll=16 scrollItem=1090 text=187 virtual=0
+check=heading key= startY=2628 endY=911 hit=True elapsedWithWaitMs=508 sameTextCount=1
+nodes=1092 ms=68 dpi=96 foreground=True minimized=False heading=10 scroll=16 scrollItem=1091 text=187 virtual=0
+check=prompt key=K0 startY=-1592 endY=125 hit=True elapsedWithWaitMs=512 sameTextCount=1
+region=779 p778 d23 26 region h0 SI-- (261,82,2560,1392) n12 c452 id0  pct=0.00 view=43.28 users=1 replies=1 labels=5 otherTiny=1 duplicateHeadingGroups=0
+U@114 A@225 h2@333 h3@578 h2@965 h2@1302 h2@2628
+nodes=1092 ms=68 dpi=96 foreground=True minimized=False heading=10 scroll=16 scrollItem=1091 text=187 virtual=0
+restore=0.00->0.00
+
+## ChatGPT multi-turn, direct jump
+host=True fg=True class=Chrome_WidgetWin_1 rect=0,0,2560,1392 main=True
+doc Chrome children=1 text length (cap 20)=20
+nodes=1966 ms=127 dpi=96 foreground=True minimized=False heading=28 scroll=21 scrollItem=1965 text=502 virtual=0
+region=779 p778 d23 26 region h0 SI-- (261,82,2560,1392) n12 c452 id0  pct=100.00 view=7.76 users=3 replies=3 labels=19 otherTiny=1 duplicateHeadingGroups=0
+U@-8963 A@-8875 h2@-8789 h2@-7952 h2@-7485 h2@-7043 U@-6324 A@-6213 h2@-6104 h2@-5735 h2@-5203 h2@-4865 U@-3952 A@-3400 h2@-3292 h2@-2982 h3@-2454 h2@-1611 h2@-1306 h2@-892 h3@-809 h3@-453 h3@-210 h2@421 h2@807
+nodes=1707 ms=101 dpi=96 foreground=True minimized=False heading=24 scroll=18 scrollItem=1706 text=443 virtual=0
+check=prompt key= startY=-8952 endY=727 hit=True elapsedWithWaitMs=551 sameTextCount=4
+nodes=1949 ms=112 dpi=96 foreground=True minimized=False heading=30 scroll=20 scrollItem=1948 text=528 virtual=0
+check=heading key= startY=2636 endY=722 hit=True elapsedWithWaitMs=565 sameTextCount=1
+region=779 p778 d23 26 region h0 SI-- (261,82,2560,1392) n12 c452 id0  pct=50.17 view=7.76 users=3 replies=3 labels=21 otherTiny=1 duplicateHeadingGroups=0
+U@-7035 A@-6836 h2@-6672 h2@-6208 h3@-6164 h3@-5729 h3@-5415 h3@-4529 h3@-3657 h3@-3576 h3@-3455 h3@-3313 h2@-2823 h2@-2015 h2@-1537 U@-1198 A@-1110 h2@-1024 h2@-187 h2@280 h2@722 U@1441 A@1552 h2@1661 h2@2030 h2@2562 h2@2900
+nodes=2310 ms=147 dpi=96 foreground=True minimized=False heading=34 scroll=20 scrollItem=2309 text=721 virtual=0
+history step=1 common=1 new=1 firstQuestion=False
+region=779 p778 d23 26 region h0 SI-- (261,82,2560,1392) n12 c452 id0  pct=34.12 view=5.25 users=2 replies=2 labels=27 otherTiny=1 duplicateHeadingGroups=0
+U@-7904 A@-7352 h2@-7221 h2@-6937 h3@-6893 h3@-5824 h3@-5008 h2@-4597 h2@-3668 h2@-2601 h2@-2258 h3@-2214 h3@-1620 h3@-1021 h2@-768 h2@261 U@782 A@981 h2@1145 h2@1609 h3@1653 h3@2088 h3@2402 h3@3288 h3@4160 h3@4241 h3@4362 h3@4504 h2@4994 h2@5802 h2@6280
+nodes=1732 ms=101 dpi=96 foreground=True minimized=False heading=19 scroll=18 scrollItem=1731 text=496 virtual=0
+history step=2 common=1 new=0 firstQuestion=False
+region=779 p778 d23 26 region h0 SI-- (261,82,2560,1392) n12 c452 id0  pct=0.00 view=5.25 users=1 replies=1 labels=14 otherTiny=1 duplicateHeadingGroups=0
+U@166 A@718 h2@849 h2@1133 h3@1177 h3@2246 h3@3062 h2@3473 h2@4402 h2@5469 h2@5812 h3@5856 h3@6450 h3@7049 h2@7302 h2@8331
+nodes=1425 ms=86 dpi=96 foreground=True minimized=False heading=16 scroll=17 scrollItem=1424 text=289 virtual=0
+restore=100.00->100.00
+
+## ChatGPT multi-turn, 16 step limit
+host=True fg=True class=Chrome_WidgetWin_1 rect=0,0,2560,1392 main=True
+framework=Chrome children=1
+nodes=1571 ms=99 dpi=96 foreground=True minimized=False heading=16 scroll=17 scrollItem=1570 text=309 virtual=0
+region=925 p924 d23 26 region h0 SI-- (261,82,2560,1392) n12 c452 id0  pct=100.00 view=5.25 users=1 replies=1 labels=11 otherTiny=1 duplicateHeadingGroups=0
+U@-3952 A@-3400 h2@-3292 h2@-2982 h3@-2454 h2@-1611 h2@-1306 h2@-892 h3@-809 h3@-453 h3@-210 h2@421 h2@807
+nodes=1572 ms=95 dpi=96 foreground=True minimized=False heading=16 scroll=17 scrollItem=1571 text=309 virtual=0
+step=1 pct=95.29 users=1 overlap=1 distinctPrompts=1
+nodes=1572 ms=94 dpi=96 foreground=True minimized=False heading=16 scroll=17 scrollItem=1571 text=309 virtual=0
+step=2 pct=90.59 users=1 overlap=1 distinctPrompts=1
+nodes=1814 ms=107 dpi=96 foreground=True minimized=False heading=22 scroll=19 scrollItem=1813 text=394 virtual=0
+step=3 pct=85.88 users=2 overlap=1 distinctPrompts=2
+nodes=1814 ms=105 dpi=96 foreground=True minimized=False heading=22 scroll=19 scrollItem=1813 text=394 virtual=0
+step=4 pct=81.18 users=2 overlap=2 distinctPrompts=2
+nodes=2113 ms=124 dpi=96 foreground=True minimized=False heading=28 scroll=21 scrollItem=2112 text=522 virtual=0
+step=5 pct=76.47 users=3 overlap=2 distinctPrompts=3
+nodes=1517 ms=90 dpi=96 foreground=True minimized=False heading=15 scroll=18 scrollItem=1516 text=323 virtual=0
+step=6 pct=71.77 users=2 overlap=2 distinctPrompts=3
+nodes=2095 ms=120 dpi=96 foreground=True minimized=False heading=30 scroll=20 scrollItem=2094 text=548 virtual=0
+step=7 pct=67.06 users=3 overlap=2 distinctPrompts=4
+nodes=2095 ms=120 dpi=96 foreground=True minimized=False heading=30 scroll=20 scrollItem=2094 text=548 virtual=0
+step=8 pct=62.35 users=3 overlap=3 distinctPrompts=4
+nodes=1853 ms=108 dpi=96 foreground=True minimized=False heading=24 scroll=18 scrollItem=1852 text=463 virtual=0
+step=9 pct=57.64 users=2 overlap=2 distinctPrompts=4
+nodes=1853 ms=105 dpi=96 foreground=True minimized=False heading=24 scroll=18 scrollItem=1852 text=463 virtual=0
+step=10 pct=52.94 users=2 overlap=2 distinctPrompts=4
+nodes=1554 ms=95 dpi=96 foreground=True minimized=False heading=18 scroll=16 scrollItem=1553 text=335 virtual=0
+step=11 pct=48.23 users=1 overlap=1 distinctPrompts=4
+nodes=1554 ms=91 dpi=96 foreground=True minimized=False heading=18 scroll=16 scrollItem=1553 text=335 virtual=0
+step=12 pct=43.53 users=1 overlap=1 distinctPrompts=4
+nodes=2456 ms=138 dpi=96 foreground=True minimized=False heading=34 scroll=20 scrollItem=2455 text=741 virtual=0
+step=13 pct=38.82 users=2 overlap=1 distinctPrompts=5
+nodes=2456 ms=141 dpi=96 foreground=True minimized=False heading=34 scroll=20 scrollItem=2455 text=741 virtual=0
+step=14 pct=34.12 users=2 overlap=2 distinctPrompts=5
+nodes=2456 ms=143 dpi=96 foreground=True minimized=False heading=34 scroll=20 scrollItem=2455 text=741 virtual=0
+step=15 pct=29.41 users=2 overlap=2 distinctPrompts=5
+nodes=1878 ms=107 dpi=96 foreground=True minimized=False heading=19 scroll=18 scrollItem=1877 text=516 virtual=0
+step=16 pct=24.70 users=1 overlap=1 distinctPrompts=5
+sweep gaps=0 atTop=False uniquePrompts=5 controlledFirstHeading=False
+nodes=1571 ms=93 dpi=96 foreground=True minimized=False heading=16 scroll=17 scrollItem=1570 text=309 virtual=0
+restore=100.00->100.00
+
+## ChatGPT multi-turn, step by step
+nodes=1950 ms=114 dpi=96 foreground=True minimized=False heading=19 scroll=18 scrollItem=1949 text=526 virtual=0
+step=18 pct=15.28 users=1 overlap=1 distinctPrompts=5
+nodes=1950 ms=115 dpi=96 foreground=True minimized=False heading=19 scroll=18 scrollItem=1949 text=526 virtual=0
+step=19 pct=10.58 users=1 overlap=1 distinctPrompts=5
+nodes=1950 ms=112 dpi=96 foreground=True minimized=False heading=19 scroll=18 scrollItem=1949 text=526 virtual=0
+step=20 pct=5.87 users=1 overlap=1 distinctPrompts=5
+nodes=1950 ms=114 dpi=96 foreground=True minimized=False heading=19 scroll=18 scrollItem=1949 text=526 virtual=0
+step=21 pct=1.17 users=1 overlap=1 distinctPrompts=5
+nodes=1950 ms=116 dpi=96 foreground=True minimized=False heading=19 scroll=18 scrollItem=1949 text=526 virtual=0
+step=22 pct=0.00 users=1 overlap=1 distinctPrompts=5
+sweep gaps=0 atTop=True uniquePrompts=5 controlledFirstHeading=False
+nodes=1643 ms=100 dpi=96 foreground=True minimized=False heading=16 scroll=17 scrollItem=1642 text=319 virtual=0
+restore=100.00->100.00
+
+## ChatGPT long answer with H1 H2 H3
+host=True fg=True class=Chrome_WidgetWin_1 rect=0,0,2560,1392 main=True
+framework=Chrome children=1
+nodes=1929 ms=116 dpi=96 foreground=True minimized=False heading=32 scroll=16 scrollItem=1928 text=493 virtual=0
+region=779 p778 d23 26 region h0 SI-- (261,82,2560,1392) n12 c452 id0  pct=100.00 view=3.51 users=1 replies=1 labels=27 otherTiny=1 duplicateHeadingGroups=0
+U@-9500 A@-9412 h1@-9258 h1@-8786 h2@-8528 h2@-7756 h2@-6935 h1@-6822 h1@-6822 h2@-6679 h1@-6288 h2@-6074 h2@-5254 h1@-4856 h3@-4478 h1@-3696 h1@-3045 h1@-2560 h1@-2208 h1@-1775 h3@-1666 h3@-1293 h1@-832 h1@621 h1@678 h1@762 h1@847 h1@931 h1@1016
+nodes=2750 ms=157 dpi=96 foreground=True minimized=False heading=50 scroll=18 scrollItem=2749 text=815 virtual=0
+check=prompt key= startY=-9489 endY=727 hit=True elapsedWithWaitMs=605 sameTextCount=1
+nodes=2750 ms=151 dpi=96 foreground=True minimized=False heading=50 scroll=18 scrollItem=2749 text=815 virtual=0
+check=heading key= startY=5738 endY=723 hit=True elapsedWithWaitMs=606 sameTextCount=1
+region=779 p778 d23 26 region h0 SI-- (261,82,2560,1392) n12 c452 id0  pct=85.56 view=3.51 users=2 replies=2 labels=43 otherTiny=1 duplicateHeadingGroups=0
+U@-11508 A@-11397 h2@-11266 h2@-9823 h2@-9347 h3@-8937 h1@-8573 h1@-8573 h2@-8461 h3@-8400 h1@-7822 h1@-7822 h2@-7595 h3@-7513 h3@-6237 h3@-5892 h2@-5399 h2@-4920 U@-4299 A@-4211 h1@-4057 h1@-3585 h2@-3327 h2@-2555 h2@-1734 h1@-1621 h1@-1621 h2@-1478 h1@-1087 h2@-873 h2@-53 h1@345 h3@723 h1@1505 h1@2156 h1@2641 h1@2993 h1@3426 h3@3535 h3@3908 h1@4369 h1@5822 h1@5879 h1@5963 h1@6048 h1@6132 h1@6217
+nodes=2749 ms=154 dpi=96 foreground=True minimized=False heading=50 scroll=18 scrollItem=2748 text=815 virtual=0
+restore=100.00->100.00
+
+## Codex single turn observation
+host=True fg=True class=Chrome_WidgetWin_1 rect=0,0,2560,1392 main=True
+framework=Chrome children=1
+nodes=1185 ms=91 dpi=96 foreground=True minimized=False heading=10 scroll=16 scrollItem=1184 text=228 virtual=0
+region=933 p932 d24 26 region h0 SI-- (261,82,2260,1392) n12 c426 id0  pct=100.00 view=81.01 users=1 replies=1 labels=4 otherTiny=1 duplicateHeadingGroups=0
+U@-141 A@-16 h2@21 h2@430 h2@649 h2@897
+
+## Codex single turn targeting
+host=True fg=True class=Chrome_WidgetWin_1 rect=0,0,2560,1392 main=True
+framework=Chrome children=1
+nodes=1257 ms=85 dpi=96 foreground=True minimized=False heading=10 scroll=16 scrollItem=1256 text=238 virtual=0
+region=1005 p1004 d24 26 region h0 SI-- (261,82,2260,1392) n12 c426 id0  pct=100.00 view=81.01 users=1 replies=1 labels=4 otherTiny=1 duplicateHeadingGroups=0
+U@-141 A@-16 h2@21 h2@430 h2@649 h2@897
+nodes=1258 ms=79 dpi=96 foreground=True minimized=False heading=10 scroll=16 scrollItem=1257 text=238 virtual=0
+check=prompt key= startY=-130 endY=177 hit=True elapsedWithWaitMs=521 sameTextCount=1
+check=heading key= startY=1204 endY=1204 hit=True elapsedWithWaitMs=7 sameTextCount=1
+region=1005 p1004 d24 26 region h0 SI-- (261,82,2260,1392) n12 c426 id0  pct=0.00 view=81.01 users=1 replies=1 labels=4 otherTiny=1 duplicateHeadingGroups=0
+U@166 A@291 h2@328 h2@737 h2@956 h2@1204
+nodes=1257 ms=78 dpi=96 foreground=True minimized=False heading=10 scroll=16 scrollItem=1256 text=238 virtual=0
+restore=100.00->100.00
+
+## Switch from Codex to ChatGPT (no scroll)
+host=True fg=True class=Chrome_WidgetWin_1 rect=0,0,2560,1392 main=True
+framework=Chrome children=1
+region=795 p794 d24 26 region h0 SI-- (261,82,1267,1392) n12 c453 id0  pct=100.00 view=10.82 users=4 replies=8 labels=7 otherTiny=1 duplicateHeadingGroups=0
+U@-3098 A@-2983 h2K17@-2484 h3@-2111 U@-1845 A@-1730 h2K1@-1644 h2K2@-1251 h2K3@-493 h2K4@-235 h3@208 U@450 A@565 A@664 U@727 A@853 A@952 A@1051 A@1150
+watch: priorRegionValid=False overlappingPrompts=0 foreground=True elapsedMs=12677 scrollIssued=False
+region=779 p778 d23 26 region h0 SI-- (261,82,2560,1392) n12 c452 id0  pct=0.00 view=43.28 users=1 replies=1 labels=5 otherTiny=1 duplicateHeadingGroups=0
+U@114 A@225 h2@333 h3@578 h2@965 h2@1302 h2@2628

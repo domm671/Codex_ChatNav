@@ -1,0 +1,271 @@
+﻿Windows 11 / ChatGPT OpenAI.Codex / .NET SDK 10.0.405 / desktop runtime 10.0.16
+2026-12-24, x64, 96 DPI. Real host; WPF Click events fired by the test runner.
+No text or screenshots from active conversations.
+
+[Codex: multiple prompts, native navigation present]
+PASS ChatGPT foreground
+status=Updated steps=0
+PASS rail visible
+rail=Rect { Left = 313, Top = 599, Right = 373, Bottom = 803, Width = 60, Height = 204 } count=4
+native=NavigationStrip { Left = 277, Top = 682, Right = 313, Bottom = 792 }
+PASS native rail clear
+PASS native size
+PASS WPF content has width
+status=Visible steps=1
+PASS prompt, open panel, focus
+panel=Rect { Left = 370, Top = 638, Right = 696, Bottom = 1031, Width = 326, Height = 393 }
+PASS panel right of rail
+status=Updated steps=0
+PASS toggle actual headings
+status=Updated steps=0
+PASS restore expansion
+target=Heading-6
+status=Visible steps=1
+PASS jump to content and preserve focus
+PASS pause
+status=Updated steps=0
+PASS resume
+restore=100.00->100.00
+
+[Ordinary ChatGPT: single prompt]
+PASS ChatGPT foreground
+status=Updated steps=0
+PASS rail visible
+rail=Rect { Left = 371, Top = 650, Right = 431, Bottom = 752, Width = 60, Height = 102 } count=1
+PASS native size
+PASS WPF content has width
+status=Visible steps=0
+PASS prompt, open panel, focus
+panel=Rect { Left = 428, Top = 672, Right = 754, Bottom = 1032, Width = 326, Height = 360 }
+PASS panel right of rail
+status=Updated steps=0
+PASS toggle actual headings
+status=Updated steps=0
+PASS restore expansion
+target=Heading-5
+status=Visible steps=1
+PASS jump to content and preserve focus
+PASS pause
+status=Updated steps=0
+PASS resume
+restore=0.00->0.00
+
+[Standalone ChatNav.Desktop.exe after launcher exit]
+Responding=True
+chat foreground=True
+visible 313,599 60x204 noactivate=True
+
+[Automatic full scan, Codex, Release. No manual loading. Final restore line is the test teardown.]
+PASS ChatGPT foreground
+status=ScanComplete steps=16
+PASS rail visible
+PASS automatic full scan
+rail=Rect { Left = 371, Top = 463, Right = 431, Bottom = 939, Width = 60, Height = 476 } count=12
+native=NavigationStrip { Left = 277, Top = 677, Right = 313, Bottom = 797 }
+PASS native rail clear
+PASS native size
+PASS WPF content has width
+status=Visible steps=1
+PASS prompt, open panel, focus
+panel=Rect { Left = 428, Top = 485, Right = 754, Bottom = 845, Width = 326, Height = 360 }
+PASS panel right of rail
+status=Updated steps=0
+PASS toggle actual headings
+status=Updated steps=0
+PASS restore expansion
+target=Heading-5
+status=Visible steps=1
+PASS jump to content and preserve focus
+PASS pause
+status=Updated steps=0
+PASS resume
+restore=98.60->98.60
+
+[Background Codex history, Release, --passive. No jumps or restore commands.]
+PASS ChatGPT foreground
+status=Updated steps=0
+PASS rail visible
+visible=3 indexed=14 headings=38 scroll=100.000
+PASS Codex background history
+status=Updated steps=0
+PASS passive refresh preserves scroll and identity
+status=Updated steps=0
+PASS passive refresh preserves scroll and identity
+
+[Ordinary ChatGPT research, read-only host tool, no message text requested]
+Two pages, 2 + 3 distinct turns. The standalone application does not use the host tool.
+
+[Ordinary ChatGPT bridge, same five-turn sample, Release]
+Local app-server thread/read: Codex metadata OK, ordinary ID returned -32600.
+Local app-server codex_app tool count=0, scoped read_thread unavailable.
+Before: pct=100.00 steps=0 loaded=3
+Host read_thread: 3 pages of up to 2 turns, projected prompts and heading lines.
+Desktop pipe acknowledgment: questions=5 headings=46
+After: pct=100.00 steps=0 loaded=3
+No switch to the sample chat. UIA association and export parsing tested offline.
+
+[Official timeline reuse / Codex, Windows 11, 96 DPI, Release]
+Probe: 3 verified Windows mouse clicks, 0 UIA Invoke events, 3 WM_INPUT presses and 3 releases.
+Final runs below: --native, then --native --far. opened = clicked button number at press time.
+Each iteration compared the panel question to a separate UIA read at the landing point,
+checked visible heading count, foreground, native-only rail, and exactly one panel open.
+The strip can grow from 16 to 17 buttons and shrink back after the jump.
+The pre-jump ninth button landed on question 10 when an older item was prepended.
+native=16 indexed=17 complete=True reuse=True
+PASS native only
+timeline buttons=16 initial=100.00
+opened=15 landed=True titles=7 panelLeft=313 scroll=67.04 count=16 local=True
+opened=14 landed=True titles=3 panelLeft=313 scroll=52.54 count=16 local=True
+opened=14 landed=True titles=3 panelLeft=313 scroll=52.54 count=16 local=True
+opened=15 landed=True titles=7 panelLeft=313 scroll=67.04 count=16 local=True
+opened=16 landed=True titles=0 panelLeft=313 scroll=100.00 count=16 local=True
+opened=13 landed=True titles=3 panelLeft=313 scroll=39.32 count=16 local=True
+opened=15 landed=True titles=7 panelLeft=313 scroll=67.04 count=16 local=True
+opened=14 landed=True titles=3 panelLeft=313 scroll=52.54 count=16 local=True
+opened=16 landed=True titles=0 panelLeft=313 scroll=100.00 count=16 local=True
+opened=15 landed=True titles=7 panelLeft=313 scroll=67.04 count=16 local=True
+opened=13 landed=True titles=3 panelLeft=313 scroll=39.32 count=16 local=True
+opened=16 landed=True titles=0 panelLeft=313 scroll=100.00 count=16 local=True
+PASS no additional jump
+scroll only=100.00->88.79
+PASS passive refresh does not reopen
+PASS tray fallback
+PASS return to built-in timeline
+PASS suspend native monitoring
+UIA invoked=0 []
+restore=100.00->100.00
+native=16 indexed=17 complete=True reuse=True
+PASS native only
+timeline buttons=16 initial=100.00
+opened=12 landed=True titles=4 panelLeft=313 scroll=24.55 count=16 local=True
+opened=9 landed=True titles=4 panelLeft=313 scroll=33.81 count=17 local=True
+opened=4 landed=True titles=1 panelLeft=313 scroll=37.72 count=17 local=True
+opened=1 landed=True titles=5 panelLeft=313 scroll=0.28 count=17 local=False
+opened=7 landed=True titles=5 panelLeft=313 scroll=37.85 count=17 local=True
+opened=10 landed=True titles=4 panelLeft=313 scroll=54.20 count=17 local=True
+opened=16 landed=True titles=7 panelLeft=313 scroll=86.75 count=17 local=True
+opened=17 landed=True titles=0 panelLeft=313 scroll=100.00 count=16 local=True
+PASS no additional jump
+scroll only=100.00->87.23
+PASS passive refresh does not reopen
+PASS tray fallback
+PASS return to built-in timeline
+PASS suspend native monitoring
+UIA invoked=0 []
+restore=100.00->100.00
+
+WPF fallback timeline / 100% scale
+Official light theme measured in foreground, without clicking
+viewport=[261,82,2260,1392] native=[277,652,313,822] rows=17 row=36x10
+idle=6x2 #D2D3D2 visible=#767779 hover=#1A1C1F widths=26,20,14,10,6
+preview offset=35 width=322, light outline #E5E5E5
+Dark palette approximated. Layout calculations only at 125% and 150%.
+
+--rail / independent WPF windows with synthetic conversations
+PASS hover hit x=33, rows 1/1, 2/2, 1/2, 4/4, 1/4
+PASS preview aligned with hovered row
+PASS left click first question of 1, 2, 4 opens panel and preserves foreground
+PASS right click history menu without activation, no lingering preview
+
+--passive / foreground Codex conversation
+visible=3 indexed=18 headings=54 scroll=100.000
+PASS no extra rail alongside official navigation
+PASS WPF timeline reflects full index
+PASS native handoff
+PASS two passive refreshes, steps=0, scroll=100.000
+Release app restarted, ChatGPT foreground, no extra visible overlay, native=17 indexed=18
+
+Navigation redesign phases 3-5 / Release
+PASS 48 core tests, 58 desktop checks, 0 warnings, 0 errors
+PASS --rail, synthetic 1/2/4 turns, Windows mouse on WPF only, focus preserved
+--passive --sync with observer notifications, no clicks sent to ChatGPT
+native=18 current=2 loaded=3 indexed=19 headings=58 scroll=100.000
+One tail observation per setting, two verified captures per selection
+155 ms initial wait -> 493 ms to panel request
+ 32 ms initial wait -> 359 ms to panel request
+PASS tray handoff, verified tail and two passive refreshes, steps=0
+App Server metadata: Codex matched, ordinary sample -32600, scoped read_thread unavailable
+PASS isolated CLI install chatnav-history@chatnav-local 0.1.0, enabled
+PASS host script from isolated plugin cache, individual imports into running Release app
+sample A pages=1 questions=1 headings=5
+sample B pages=3 questions=5 headings=46
+foreground Codex scroll before=100.00 after=100.00 steps=0
+
+Personal installation and ordinary conversation switch verification
+CLI chatnav-history@chatnav-local 0.1.0 installed=True enabled=True
+Verified manifest, SKILL.md and sync-chat.js match project files.
+The same ChatNav process remained running. No wheel, jump or scan command.
+Cold conversation C (3 prompts), live WPF UIA labels: 0 numbered / 3 loaded only
+Explicit sync from installed plugin: 2 pages, 3 questions, 49 headings, receiver acknowledged
+Conversation C after sync: 3 numbered / 0 loaded only
+Switch C -> cold D (2 prompts): 0 numbered / 2 loaded only
+Switch D -> C without another sync: 3 numbered / 0 loaded only (cached snapshot)
+Both ordinary conversations stayed at 100% across samples. Original Codex chat restored at 100%.
+Only bottom-of-chat positions observed. No evidence of automatic fetching on switch.
+Standalone CLI snapshots use their own memory. Above labels came from the running WPF process.
+
+Phase 6 / fresh desktop process and personal plugin 0.2.1
+Release: 49 core checks, 69 desktop checks, node bridge tests passed
+Cold Codex foreground: indexed=21 ordinary=False requested=False scroll=100.00
+Listener started first, no thread ID or title supplied to listener
+Cold ordinary long sample: loaded=3 WPFrows=3 indexed=0 loadedOnly=3 pct=100.00
+One list request, 3 history pages, 1 metadata recheck, accepted=5 questions / 46 headings
+After receipt: UIA loaded=3 WPFrows=5 indexed=5 loadedOnly=0 panel=False pct=100.00 steps=0
+Listener exited, switched to ordinary short sample: loaded=2 WPFrows=2 indexed=2 missing=False pct=100.00
+Switched back: UIA loaded=3 WPFrows=5 indexed=5 loadedOnly=0 pct=100.00 (memory hit)
+Returned to original Codex: scroll=100.00 steps=0 no pending request
+No command to move the conversation was issued. Mid-document real positions were not tested.
+
+Phase 7 / resident desktop reader, no plugin listener, no imported snapshot
+Release: 49 core checks, 77 desktop checks, node bridge tests passed.
+Prototype only: a directed wheel message moved the primary sample from 100% to 97.37%.
+Restored to 100%, verified, discarded wheel approach. Secondary ScrollItem test: 14/13/4/4/11 headings.
+Cold mid-position run before the final idle/focus refinements: set the test chat to 52%, let it settle,
+started ChatNav and measured 52.003% in all 13 samples including completion. Primary foreground in 12/13.
+UIA loaded=2 start=False end=False WPFrows=5 indexed=5 headings=46. Restored sample to 100%.
+Final build cold start in short ordinary chat: loaded=2 WPFrows=2 indexed=2 pct=100.00 reader idle.
+Switched to long ordinary chat: primary scroll=100.00 during opening, loading and reading.
+Window count 2 -> 1, resident accepted 5 questions / 46 headings. Live UIA loaded=1 WPFrows=5 indexed=5 pct=100.00.
+Switched back to short then long: WPFrows=2 then 5, one ChatGPT window at each check, pct=100.00.
+Original Codex restored: one foreground window, pct=100.00 localHistory=True ordinary=False.
+
+Phase 7 cleanup / ChatNav History 0.3.0 / no manual whole-chat scroll
+Release: 35 core tests + 73 desktop checks. Node bridge tests passed.
+Legacy CLI scan and --next-history rejected before capturing UI. Pipe -1 and ticketed push rejected.
+Explicit synthetic import accepted 1 question / 1 heading, status responded. Restarted with empty cache.
+Installed plugin manifest, skill and JS files matched the project package.
+Codex --passive --sync: loaded=3 indexed=24 headings=78 native=24 pct=100.00.
+Simulated native tail selection, handoff and two passive refreshes passed. No physical native click injected.
+Ordinary --live: prompt and Heading-4 visible after 1 step each, pause/resume passed, restored=100.
+Switched short -> long: 2 indexed -> 5 indexed / 46 headings, UIA loaded=1 pct=100.00.
+Default managed UIA Invoke did not move to the first question. Repeated using COM AutoSetFocus=0:
+two successful WPF Question-1 landings from 100% to 0%. Heading-3 visible at 0%.
+Heading-14 visible at 32.33%, one matching label in view, panel closed, restored to 100%.
+Cold middle: loaded=2 WPFrows=5 indexed=5 46 headings. All 14 samples pct=52, primary foreground.
+ChatGPT window count 1 -> 2 -> 1. Sample restored to 100%. Returned to original Codex, pct=100.00.
+
+Standalone desktop / process-local history and tray status
+Release build: zero warnings/errors. PASS 35 core + 78 desktop checks.
+Tray status: real ToolStripMenuItem.PerformClick with captured notification text for idle, pending,
+completed, disabled, cleared. Did not check whether Windows displays the notification balloon.
+Validated JSON and ZIP import, Markdown, ambiguous matches, stale requests and partial frames.
+Old history endpoint count 1 before replacement, 0 for startup, automatic completion and restart.
+Deprecated external CLI operations rejected before UIA startup. No IPC classes in project binaries.
+Codex --passive --sync: UIA loaded=3, indexed=26 headings=86 native=25 pct=100.00.
+Native/WPF handoff, simulated tail selection and two passive refreshes passed, steps=0.
+Short ordinary chat loaded=2 WPFrows=2. Switched to long sample with a cold cache.
+Long ordinary chat UIA loaded=1 WPFrows=5 indexed=5 pct=100.00. Two client windows returned to one.
+WPF Question-1 moved from bottom to 0%. Heading-14 reached 32.33%, one visible match, panel closed.
+Restored sample to 100%. Restarted ChatNav on test sample at 52% for a cold mid-document run.
+All 16 readings at 52%, foreground retained at sample times, 1 -> 2 -> 1 windows.
+UIA loaded=2 start=False end=False, WPFrows=5 indexed=5. Test sample restored to 100%.
+Returned to original Codex: pct=100.00 localHistory=True indexed=26, one ChatGPT window.
+
+Standalone desktop / automatic history only
+- Release build: 0 warnings, 0 errors. 33 core tests and 78 desktop checks passed.
+- Tray: five PerformClick checks against the production status item with notification text captured (idle, pending, success, disabled, cleared). Windows balloon rendering not checked.
+- Codex: 3 mounted, 27 indexed, 89 headings. Official handoff, simulated tail selection (387 ms to panel request) and two passive refreshes at 100% passed.
+- Ordinary: 2/2 on short chat. Switched to long chat, 1 mounted and 5 WPF rows indexed, main samples at 100%, two windows returned to one.
+- UIA invocation on WPF: bottom to first question (0%), Heading-14 at 32.33%, one visible match, panel closed. Restored bottom.
+- Cold restart at 52%: 2 mounted, 5 WPF rows indexed. All 16 samples at 52% with primary foreground, window count 1 -> 2 -> 1. Restored bottom.
+- Returned to original Codex thread, restored initial bottom position, single ChatGPT window, updated desktop process responding.
