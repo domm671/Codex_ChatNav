@@ -9,9 +9,22 @@ Codex_ChatNav 为 Windows 版 ChatGPT 的普通对话和 Codex 对话提供两�
 | :---: | :---: |
 | ![左侧三条短线分别对应三轮提问，悬停在第三条上预览提问](docs/images/timeline-light.png) | ![第 3 轮回答的目录，默认展开两级标题](docs/images/directory-light.png) |
 
-## 从源码运行
+## 下载与运行
 
 Codex_ChatNav 是独立运行的非官方托盘程序。它通过 Windows UI Automation 读取聊天界面，无需安装 Codex 插件或修改 ChatGPT 客户端。
+
+[**下载 Windows x64 便携版 v1.0.0（ZIP，约 73 MiB）**](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.0/Codex_ChatNav-v1.0.0-win-x64.zip) · [最新版本](https://github.com/domm671/Codex_ChatNav/releases/latest) · [SHA-256 校验文件](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.0/Codex_ChatNav-v1.0.0-win-x64.zip.sha256)
+
+便携版已包含 .NET 运行时，无需安装 SDK 或单独安装 .NET。
+
+1. 下载上面的 ZIP，右键选择“全部解压”，保留文件夹内的所有文件。如果从 Release 页面下载，请选择文件名以 `win-x64.zip` 结尾的附件。
+2. 双击解压目录中的 **`ChatNav.Desktop.exe`**。程序在系统托盘运行，启动时不会弹出主窗口。
+3. 切回已登录的 Windows 版 ChatGPT，打开普通对话或 Codex 对话。点击左侧导航节点即可跳转并查看该轮目录。
+4. 要退出或更新，请右键单击托盘图标，选择“退出 ChatNav”。更新时将新版解压到新文件夹，再启动其中的程序。
+
+如需校验下载，在 ZIP 所在目录打开 PowerShell，运行 `Get-FileHash .\Codex_ChatNav-v1.0.0-win-x64.zip -Algorithm SHA256`，与校验文件中的哈希值比对。
+
+## 从源码运行
 
 需要 Windows x64、已登录的 ChatGPT 桌面客户端和 .NET 10 SDK。首次完整构建还需要 .NET Framework SDK 工具中的 x64 `TlbImp.exe`，用于生成 UI Automation 互操作程序集。
 
@@ -22,7 +35,7 @@ Codex_ChatNav 是独立运行的非官方托盘程序。它通过 Windows UI Aut
 .\artifacts\desktop\ChatNav.Desktop.exe
 ```
 
-启动后切回 ChatGPT 并打开对话。重新构建前，请先从系统托盘选择“退出 ChatNav”。如需在另一台电脑上运行，请复制整个 `artifacts\desktop` 目录，并确保目标机器已安装 .NET 10 桌面运行时。
+重新构建前，请先从系统托盘选择“退出 ChatNav”。上述脚本生成的 `artifacts\desktop` 目录依赖系统安装的 .NET 10 桌面运行时。直接使用的用户可下载上方自带运行时的便携版。
 
 ## 使用导航
 
