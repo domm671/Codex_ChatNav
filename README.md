@@ -13,7 +13,7 @@ Codex_ChatNav 为 Windows 版 ChatGPT 的普通对话和 Codex 对话提供两�
 
 Codex_ChatNav 是独立运行的非官方托盘程序。它通过 Windows UI Automation 读取聊天界面，无需安装 Codex 插件或修改 ChatGPT 客户端。
 
-[**下载 Windows x64 便携版 v1.0.1（ZIP，约 73 MiB）**](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.1/Codex_ChatNav-v1.0.1-win-x64.zip) · [最新版本](https://github.com/domm671/Codex_ChatNav/releases/latest) · [SHA-256 校验文件](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.1/Codex_ChatNav-v1.0.1-win-x64.zip.sha256)
+[**下载 Windows x64 便携版 v1.0.2（ZIP，约 73 MiB）**](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.2/Codex_ChatNav-v1.0.2-win-x64.zip) · [最新版本](https://github.com/domm671/Codex_ChatNav/releases/latest) · [SHA-256 校验文件](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.2/Codex_ChatNav-v1.0.2-win-x64.zip.sha256)
 
 便携版已包含 .NET 运行时，无需安装 SDK 或单独安装 .NET。
 
@@ -22,7 +22,7 @@ Codex_ChatNav 是独立运行的非官方托盘程序。它通过 Windows UI Aut
 3. 切回已登录的 Windows 版 ChatGPT，打开普通对话或 Codex 对话。点击左侧导航节点即可跳转并查看该轮目录。
 4. 要退出或更新，请右键单击托盘图标，选择“退出 ChatNav”。更新时将新版解压到新文件夹，再启动其中的程序。
 
-如需校验下载，在 ZIP 所在目录打开 PowerShell，运行 `Get-FileHash .\Codex_ChatNav-v1.0.1-win-x64.zip -Algorithm SHA256`，与校验文件中的哈希值比对。
+如需校验下载，在 ZIP 所在目录打开 PowerShell，运行 `Get-FileHash .\Codex_ChatNav-v1.0.2-win-x64.zip -Algorithm SHA256`，与校验文件中的哈希值比对。
 
 ## 从源码运行
 
@@ -50,7 +50,7 @@ Codex_ChatNav 是独立运行的非官方托盘程序。它通过 Windows UI Aut
 | 对话类型 | 如何补全 |
 | --- | --- |
 | Codex | 读取本机 `CODEX_HOME`（默认 `%USERPROFILE%\.codex`）下的会话索引和匹配的 JSONL 记录。 |
-| 普通 ChatGPT | 优先使用已加载的内容和内存缓存。缺少历史时，临时打开同一对话的副窗口，在其中翻页，校验后更新目录并关闭副窗口。 |
+| 普通 ChatGPT | 优先使用已加载的内容和内存缓存。检测到缺失轮次时，临时打开同一对话的副窗口，在其中翻页，校验后更新目录并关闭副窗口。 |
 
 自动补全不会主动滚动主窗口。首次读取可能短暂显示菜单或副窗口，也可能影响焦点。可在托盘取消“自动补全普通对话（临时副窗口）”。普通对话目录仅保存在进程内存中，退出即释放。清空目录不会删除原始聊天。
 
@@ -58,7 +58,7 @@ Codex_ChatNav 使用当前用户可访问的界面和本地记录。加载历史
 
 ## 常见问题
 
-- **只有部分历史**　右键托盘选择“查看普通对话目录数量”，检查读取状态。保持目标对话在前台，或切走后再返回重试。重复提问、缺少文字的附件消息、客户端界面变化等都可能导致匹配失败。无法确认归属时只显示已加载的片段。
+- **只有部分历史**　右键托盘选择“查看普通对话目录数量”，检查读取状态。若提示上一个副窗口尚未关闭，请先核对窗口内容。确认是残留副本后可手动关闭。可通过侧栏切走再返回，或关闭并重新开启自动补全来重试。重复提问、缺少文字的附件消息、客户端界面变化等都可能导致匹配失败。无法确认归属时只显示已加载的片段。
 - **没有悬浮短线**　先检查官方导航栏是否已经出现，以及托盘是否暂停。可取消“优先使用官方导航条”来检查 WPF 导航栏。
 - **构建找不到 TlbImp.exe**　检查 .NET Framework SDK 工具是否已安装。仅验证核心逻辑时可运行 `.\build.ps1 -CoreOnly`，此模式不会生成桌面程序。
 

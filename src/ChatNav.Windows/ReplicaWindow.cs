@@ -10,8 +10,14 @@ using UIAutomationClient;
 
 namespace ChatNav.Windows;
 
-internal static class ReplicaWindow
+internal sealed class ReplicaWindow
 {
+    // Owned by the sole resident worker. Do not start a chain of copies when
+    // the previous window changed title or activation prevented safe cleanup.
+    private IntPtr previous;
+    private int previousPid;
+    internal bool HasOpenCopy => previous != IntPtr.Zero && IsWindowVisible(previous) &&
+                                 BelongsTo(previous, previousPid);
     delegate bool WindowCallback(IntPtr hwnd, IntPtr data);
     [StructLayout(LayoutKind.Sequential)] struct LastInput { internal uint Size, Tick; }
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput input);
@@ -117,7 +123,7 @@ internal static class ReplicaWindow
         return new Rect { Left = edge.Right - 16, Top = edge.Top + 70, Right = edge.Right, Bottom = edge.Bottom };
     }
 
-    internal static DirectoryView Read(HistoryRequest request, Func<bool> valid, Action<string> report, Action opened)
+    internal DirectoryView Read(HistoryRequest request, Func<bool> valid, Action<string> report, Action opened)
     {
         var u = (IUIAutomation)new CUIAutomation8Class();
         ((IUIAutomation2)u).AutoSetFocus = 0;
@@ -145,6 +151,8 @@ internal static class ReplicaWindow
         bool SameWindow() => copy != owner && !before.Contains(copy) && !process.HasExited &&
                              BelongsTo(copy, pid) && IsWindowVisible(copy);
         if (!SameWindow()) throw new OperationCanceledException();
+        previous = copy;
+        previousPid = pid;
         bool confirmed = false;
         Rect original = default;
         bool Parked() => GetWindowRect(copy, out var r) && Math.Abs(r.Left - park.Left) <= 2 && r.Top == park.Top;

@@ -19,6 +19,21 @@ public sealed class OrdinaryLayout
         return edges is (true, true) && (nativeCount == null || nativeCount == prompts);
     }
 
+    // An unproven boundary is not evidence of another turn. In particular a
+    // streaming answer can scroll, resize and leave a large blank area below it.
+    public bool NeedsReplica(int prompts, int? nativeCount, double scale, bool atStart, bool atEnd)
+    {
+        if (atStart && atEnd || Boundaries(prompts, scale) is not {} edges)
+            return false;
+        if (nativeCount.HasValue)
+            return nativeCount.Value > prompts;
+
+        // Allow for the header (96 DIP) and normal inter-turn gap (48 DIP).
+        bool prefix = !atStart && !edges.Start && (long)Turns[0].Top - Container.Top > 144 * scale;
+        bool suffix = prompts > 1 && !atEnd && !edges.End && (long)Container.Bottom - Turns[^1].Bottom > 144 * scale;
+        return prefix || suffix;
+    }
+
     public (bool Start, bool End)? Boundaries(int prompts, double scale)
     {
         if (Ambiguous || prompts == 0 || Turns.Count != prompts || Container.Bottom <= Container.Top)

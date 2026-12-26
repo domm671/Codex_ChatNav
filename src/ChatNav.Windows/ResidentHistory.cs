@@ -22,10 +22,17 @@ public sealed class ResidentHistory : IDisposable
     void Run(HistoryQueue queue)
     {
         var last = Guid.Empty;
+        var replica = new ReplicaWindow();
         while (!stop.Token.WaitHandle.WaitOne(220))
         {
             if (queue.Pending() is not {} work || last == work.Ticket || !ReplicaWindow.InputIdle()) continue;
+            if (replica.HasOpenCopy)
+            {
+                queue.Report("上一个副窗口尚未关闭，暂停创建新窗口");
+                continue;
+            }
             last = work.Ticket;
+            if (!queue.TryStart(last)) continue;
             bool Valid() => !stop.IsCancellationRequested && queue.Pending()?.Ticket == work.Ticket;
             string phase = "准备读取";
             void Report(string step)
@@ -36,7 +43,7 @@ public sealed class ResidentHistory : IDisposable
             try
             {
                 Volatile.Write(ref opening, work.Request.Owner);
-                var view = ReplicaWindow.Read(work.Request, Valid, Report, () => Volatile.Write(ref opening, IntPtr.Zero));
+                var view = replica.Read(work.Request, Valid, Report, () => Volatile.Write(ref opening, IntPtr.Zero));
                 if (!Valid()) throw new OperationCanceledException();
                 phase = "校验目录";
                 queue.CommitReplica(work.Ticket, work.Request.Title, view);

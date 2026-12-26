@@ -22,6 +22,8 @@ public sealed class HistoryQueue
     private long observed;
     private int confirmations;
     private string resident = "待命";
+    private (Guid Ticket, IntPtr Owner, string Title, string? FirstUser)? attempted;
+    private long nextAutomaticAttempt;
 
     internal void Report(string message) { lock (gate) resident = message; }
 
@@ -33,7 +35,7 @@ public sealed class HistoryQueue
             lock (gate)
             {
                 enabled = value;
-                if (!value) current = null;
+                if (!value) ResetVisit();
             }
         }
     }
@@ -42,11 +44,42 @@ public sealed class HistoryQueue
     {
         lock (gate)
         {
-            current = null;
+            ResetVisit();
             resident = "待命";
             History.Clear();
         }
     }
+
+    // Losing focus, an empty UIA frame or a new document session can invalidate
+    // a ticket without the user actually switching conversations.
+    public void ResetVisit()
+    {
+        lock (gate)
+        {
+            current = null;
+            attempted = null;
+            nextAutomaticAttempt = 0;
+        }
+    }
+
+    public bool TryStart(Guid expected)
+    {
+        lock (gate)
+        {
+            if (Pending() is not {} work || work.Ticket != expected)
+                return false;
+            if (attempted?.Ticket == expected) return false;
+            var request = work.Request;
+            attempted = (expected, request.Owner, request.Title, FirstUser(request));
+            // The client may rename a new chat and rebuild all its UIA nodes at
+            // once. Limit automatic retries even if both identity hints changed.
+            nextAutomaticAttempt = Environment.TickCount64 + 15000;
+            return true;
+        }
+    }
+
+    private static string? FirstUser(HistoryRequest request) =>
+        request.Frame.Parts.FirstOrDefault(p => p.Kind == PartKind.User)?.Instance;
 
     public string Status
     {
@@ -73,6 +106,12 @@ public sealed class HistoryQueue
             if (current?.Frame.Session != request.Frame.Session || current.Title != request.Title ||
                 current.Owner != request.Owner || Environment.TickCount64 - observed >= 8000)
             {
+                if (attempted is {} prior && prior.Owner == request.Owner &&
+                    (prior.Title == request.Title || (prior.FirstUser != null && prior.FirstUser == FirstUser(request))))
+                {
+                    current = null;
+                    return;
+                }
                 ticket = Guid.NewGuid();
                 confirmations = 1;
             }
@@ -86,8 +125,14 @@ public sealed class HistoryQueue
     public (Guid Ticket, HistoryRequest Request)? Pending()
     {
         lock (gate)
-            return current != null && current.Owner != IntPtr.Zero && confirmations >= 2 &&
-                   Environment.TickCount64 - observed < 8000 ? (ticket, current) : null;
+        {
+            long now = Environment.TickCount64;
+            if (current == null || current.Owner == IntPtr.Zero || confirmations < 2 || now - observed >= 8000)
+                return null;
+            if (attempted is {} prior && prior.Ticket != ticket && now < nextAutomaticAttempt)
+                return null;
+            return (ticket, current);
+        }
     }
 
     public void CommitReplica(Guid expected, string title, DirectoryView view)

@@ -289,7 +289,7 @@ internal sealed class OverlayController : IDisposable
             {
                 if (switching.Press(point.X, layout, Environment.TickCount64))
                 {
-                    queue.Observe(null);
+                    queue.ResetVisit();
                     open = null;
                     view = null;
                     layout = null;

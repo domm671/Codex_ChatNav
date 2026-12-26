@@ -40,6 +40,20 @@ internal static class Checks
 
     static void LayoutTests()
     {
+        var single = new OrdinaryLayout { Container = new(0, 2200) };
+        single.Turns.Add(new(64, 900));
+        Require(!single.NeedsReplica(1, null, 1, false, true) &&
+                !single.NeedsReplica(1, null, 1, false, false) &&
+                !single.NeedsReplica(1, null, 1, true, false),
+                "single streaming answer without a start separator never requests a copy for trailing space");
+        single.Container = new(-5000, 900);
+        Require(single.NeedsReplica(1, null, 1, false, true) &&
+                !single.NeedsReplica(1, null, 1, true, false),
+                "a single mounted tail can still load earlier turns when a large prefix is missing");
+        Require(!single.NeedsReplica(1, 1, 1, false, true) &&
+                single.NeedsReplica(1, 5, 1, false, true), "official turn count disambiguates a single mounted row");
+        single.Container = new(-160, 900);
+        Require(!single.NeedsReplica(1, null, 2, false, true), "header allowance scales with DPI");
         var areaCheck = new OrdinaryLayout { Container = new(-9000, 1000), StartSeparator = new(-9000, -8948) };
         areaCheck.Turns.AddRange([new(-8948,-2000),new(-1968,1000)]);
         Require(areaCheck.CoversAll(2, null, 1), "offscreen continuous ordinary conversation");
@@ -49,10 +63,12 @@ internal static class Checks
         Require(!areaCheck.CoversAll(2, null, 1), "reject virtualized prefix");
         areaCheck.Container = new(-9000, 1700);
         Require(areaCheck.Boundaries(2, 1) is (true, false), "secondary window at head");
+        Require(areaCheck.NeedsReplica(2, null, 1, true, false), "large virtualized suffix still requests history");
         Require(!areaCheck.CoversAll(2, null, 1), "reject virtualized suffix");
         areaCheck.Container = new(-9000, 1000);
         areaCheck.Turns[1] = new(-800,1000);
         Require(areaCheck.Boundaries(2, 1) == null, "secondary window refuses discontinuity");
+        Require(!areaCheck.NeedsReplica(2, null, 1, false, false), "unstable layout does not launch a window");
         Require(!areaCheck.CoversAll(2, null, 1), "reject missing middle");
         areaCheck.Turns[1] = new(-1968,1000);
         areaCheck.StartSeparator = null;
@@ -71,6 +87,32 @@ internal static class Checks
         queue.Observe(request with { Frame = page with { Sequence = 2 } });
         Require(queue.Pending() == null, "no reader for an unknown window");
         var source = request with { Owner = (IntPtr)123 };
+        var guard = new HistoryQueue();
+        void ObserveTwice(string title, string instance)
+        {
+            var f = page with { Session = Guid.NewGuid(),
+                Parts = page.Parts.SetItem(0, page.Parts[0] with { Instance = instance }) };
+            guard.Observe(source with { Title = title, Frame = f });
+            guard.Observe(source with { Title = title, Frame = f with { Sequence = 2 } });
+        }
+        ObserveTwice("New chat", "prompt");
+        var firstTicket = guard.Pending()!.Value.Ticket;
+        Require(guard.TryStart(firstTicket) && !guard.TryStart(firstTicket) &&
+                guard.Pending()?.Ticket == firstTicket, "one launch per ticket without invalidating the active reader");
+        guard.Observe(null);
+        ObserveTwice("New chat", "rebuilt");
+        Require(guard.Pending() == null, "focus loss and rebuilt controls cannot reopen a copy");
+        ObserveTwice("Generated title", "prompt");
+        Require(guard.Pending() == null, "automatic title change with the same prompt cannot reopen a copy");
+        ObserveTwice("Another title", "another instance");
+        Require(guard.Pending() == null, "simultaneous title and UIA replacement cannot immediately open another copy");
+        guard.ResetVisit();
+        ObserveTwice("New chat", "prompt");
+        Require(guard.TryStart(guard.Pending()!.Value.Ticket), "explicit sidebar revisit allows another attempt");
+        guard.Enabled = false;
+        guard.Enabled = true;
+        ObserveTwice("New chat", "prompt");
+        Require(guard.TryStart(guard.Pending()!.Value.Ticket), "explicit auto-completion toggle resets the guard");
         queue.Observe(source);
         Require(queue.Pending() == null, "resident waits for a second frame");
         queue.Observe(source with { Frame = page with { Sequence = 2 } });

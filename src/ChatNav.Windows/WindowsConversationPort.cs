@@ -281,11 +281,13 @@ public sealed partial class WindowsConversationPort : IConversationPort, IQuesti
             frame = history.Enrich(frame, title, nativeCount);
             bool ordinaryChat = !frame.HasLocalHistory && ordinary!.Turns.Count == Layout.LoadedCount &&
                                 !ordinary.Ambiguous && !string.IsNullOrWhiteSpace(title);
-            if (ordinaryChat && ordinary!.CoversAll(Layout.LoadedCount, nativeCount, GetDpiForWindow(hwnd) / 96.0))
+            double scale = GetDpiForWindow(hwnd) / 96.0;
+            if (ordinaryChat && ordinary!.CoversAll(Layout.LoadedCount, nativeCount, scale))
                 frame = frame with { AtStart = true, AtEnd = true };
             if (!frame.HasLocalHistory && ordinaryHistory != null)
                 frame = ordinaryHistory.Enrich(frame, title, nativeCount);
-            if (ordinaryChat && !frame.HasLocalHistory && !(frame.AtStart && frame.AtEnd))
+            if (ordinaryChat && !frame.HasLocalHistory &&
+                ordinary!.NeedsReplica(Layout.LoadedCount, nativeCount, scale, frame.AtStart, frame.AtEnd))
                 MissingHistory = new(frame, title, nativeCount) { Owner = hwnd };
             if (trace)
                 Console.WriteLine($"native={nativeCount} localHistory={frame.HasLocalHistory} loaded={Layout.LoadedCount} ordinary={ordinaryChat} missing={MissingHistory!=null}");
