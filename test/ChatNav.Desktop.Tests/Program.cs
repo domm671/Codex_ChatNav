@@ -125,6 +125,15 @@ internal static class Checks
             [new(PartKind.User,-1), new(PartKind.Text,1,"first"), new(PartKind.Assistant,-1),
              new(PartKind.Heading,2,"# Literal **heading**",2), new(PartKind.User,-1), new(PartKind.Text,3,"tail")]));
         var directory = replica.Export();
+        int publications = 0;
+        queue.ReplicaCommitted += (owner, primary) =>
+        {
+            publications++;
+            Require(owner == (IntPtr)124 && primary == page.Session, "completion identifies the primary window and session");
+            var published = Task.Run(() => queue.Pending() == null && store.CountChats == 1);
+            Require(published.Wait(TimeSpan.FromSeconds(2)) && published.Result,
+                    "notification runs after publishing and releasing the queue lock");
+        };
         bool RejectReplica(Guid ticket, DirectoryView view, string title = "test")
         {
             try { queue.CommitReplica(ticket, title, view); return false; }
@@ -159,6 +168,7 @@ internal static class Checks
         issued = queue.Pending()!.Value.Ticket;
         queue.Enabled = false;
         Require(queue.Pending() == null && RejectReplica(issued, directory), "disabling cancels resident work");
+        Require(publications == 1, "only successful commits wake the controller");
         status.PerformClick();
         Require(notification.Contains("自动补全已关闭") && store.CountChats == 1, "tray reads disabled state");
         queue.Enabled = true;
@@ -621,6 +631,7 @@ internal static class Checks
                     string folder = args.FirstOrDefault() ?? "artifacts";
                     Render(false, folder);
                     Render(true, folder);
+                    IncrementalViewTest.Run();
                 }
                 app.Shutdown(0);
             }

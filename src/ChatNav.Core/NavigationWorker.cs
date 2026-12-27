@@ -64,13 +64,14 @@ public sealed class NavigationWorker : IDisposable
         Expand,
         ExpandAll
     }
-    private sealed record Request(Operation Op, Target? Target, bool Expanded, Budget Budget,
+    private sealed record Request(Operation Op, Target? Target, bool Expanded, long? ExpectedSequence, Budget Budget,
                                   CancellationTokenSource Stop, TaskCompletionSource<Result> Completion);
     private readonly BlockingCollection<Request> queue = new();
     private readonly object gate = new();
     private readonly Thread worker;
     private Request? current;
     private ConversationIndex? index;
+    private long? publishedSequence;
     private bool disposed;
 
     public NavigationWorker(Func<IConversationPort> createPort)
@@ -96,12 +97,21 @@ public sealed class NavigationWorker : IDisposable
     public Task<Result> ExpandAllAsync(Target branch, bool expanded, CancellationToken token = default) =>
         Post(Operation.ExpandAll, branch, expanded, null, token);
 
+    public Task<Result> ExpandCachedAsync(Target target, bool expanded, long expectedSequence,
+                                          CancellationToken token = default) =>
+        Post(Operation.Expand, target, expanded, null, token, expectedSequence);
+
+    public Task<Result> ExpandAllCachedAsync(Target branch, bool expanded, long expectedSequence,
+                                             CancellationToken token = default) =>
+        Post(Operation.ExpandAll, branch, expanded, null, token, expectedSequence);
+
     public void Cancel()
     {
         lock (gate) current?.Stop.Cancel();
     }
 
-    private Task<Result> Post(Operation op, Target? target, bool expanded, Budget? budget, CancellationToken token)
+    private Task<Result> Post(Operation op, Target? target, bool expanded, Budget? budget, CancellationToken token,
+                              long? expectedSequence = null)
     {
         budget ??= new();
         if (budget.MaxSteps < 0 || budget.Milliseconds <= 0 || budget.SettleMilliseconds < 0)
@@ -112,7 +122,7 @@ public sealed class NavigationWorker : IDisposable
             if (token.IsCancellationRequested)
                 return Task.FromResult(new Result(Outcome.Cancelled, null, 0));
             current?.Stop.Cancel();
-            current = new(op, target, expanded, budget, CancellationTokenSource.CreateLinkedTokenSource(token),
+            current = new(op, target, expanded, expectedSequence, budget, CancellationTokenSource.CreateLinkedTokenSource(token),
                           new(TaskCreationOptions.RunContinuationsAsynchronously));
             queue.Add(current);
             return current.Completion.Task;
@@ -152,6 +162,9 @@ public sealed class NavigationWorker : IDisposable
                 {
                     if (current != request || request.Stop.IsCancellationRequested)
                         result = new(Outcome.Cancelled, null, result.Steps);
+                    // Even a cancelled capture can replace the port's layout before index.Apply.
+                    publishedSequence = result.Status is Outcome.Updated or Outcome.Visible or Outcome.StartReached
+                        ? result.View?.Sequence : null;
                     if (ReferenceEquals(current, request))
                         current = null;
                     request.Completion.TrySetResult(result);
@@ -181,6 +194,12 @@ public sealed class NavigationWorker : IDisposable
             if (timer.ElapsedMilliseconds >= budget.Milliseconds)
                 throw new TimeoutException();
         }
+        // Folding only changes presentation. Expand validates the session, row, revision and branch.
+        if (request.Op is Operation.Expand or Operation.ExpandAll &&
+            request.ExpectedSequence is long expected && expected == publishedSequence &&
+            index != null && index.Expand(request.Target!, request.Expanded, request.Op == Operation.ExpandAll))
+            return Finish(Outcome.Updated);
+
         while (true)
         {
             Check();

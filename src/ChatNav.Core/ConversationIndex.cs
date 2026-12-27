@@ -33,37 +33,69 @@ public sealed class ConversationIndex(Guid session)
         internal Message Value = message;
         internal int Revision;
         internal Message? Source;
-        internal readonly Dictionary<HeadingPath, bool> Expansion = new();
+        private readonly Dictionary<HeadingPath, bool> expansion = new();
+        private Question? snapshot;
+        private bool dirty;
+
+        internal bool Matches(Question question) => !dirty && ReferenceEquals(snapshot, question);
+
+        internal bool SetExpanded(HeadingPath path, bool expanded)
+        {
+            if (expansion.GetValueOrDefault(path, path.Depth == 1) == expanded)
+                return false;
+            expansion[path] = expanded;
+            dirty = true;
+            return true;
+        }
 
         internal void Update(Message incoming)
         {
             if (!incoming.IsContinuationOf(Value))
             {
                 Revision++;
-                Expansion.Clear();
+                expansion.Clear();
+                snapshot = null;
             }
+            // A streaming answer can appear or gain headings without changing revision.
+            else if (incoming.AnswerSlot.HasValue != Value.AnswerSlot.HasValue ||
+                     incoming.Sections.Length != Value.Sections.Length)
+                dirty = true;
+            // Slots belong to the latest capture even when the exported row is identical.
             Value = incoming;
         }
 
         internal Question Export(Guid session, int? number)
         {
+            var previous = snapshot;
+            if (previous != null && !dirty)
+                return snapshot = previous.Number == number ? previous : previous with { Number = number };
+
             var sections = Value.Sections;
             var items = ImmutableArray.CreateBuilder<Heading>(sections.Length);
             for (int i = 0; i < sections.Length; i++)
             {
                 var path = sections[i].Path;
                 bool children = i + 1 < sections.Length && sections[i + 1].Path.Depth > path.Depth;
-                items.Add(new Heading(path, new Target(session, Id, Destination.Heading, Revision, path), children,
-                                      children && Expansion.GetValueOrDefault(path, path.Depth == 1)));
+                bool expanded = children && expansion.GetValueOrDefault(path, path.Depth == 1);
+                // IsContinuationOf guarantees identical paths throughout the cached prefix.
+                var old = previous != null && i < previous.Headings.Length ? previous.Headings[i] : null;
+                if (old != null)
+                    items.Add(old.HasChildren == children && old.Expanded == expanded ? old :
+                              old with { HasChildren = children, Expanded = expanded });
+                else
+                    items.Add(new Heading(path, new Target(session, Id, Destination.Heading, Revision, path),
+                                          children, expanded));
             }
-            return new Question(Id, number, Value.Prompt, new Target(session, Id, Destination.Question),
-                                Value.AnswerSlot.HasValue ? new Target(session, Id, Destination.Answer, Revision)
-                                                          : null,
-                                items.MoveToImmutable());
+            dirty = false;
+            var question = previous?.Target ?? new Target(session, Id, Destination.Question);
+            var answer = Value.AnswerSlot.HasValue
+                ? previous?.Answer ?? new Target(session, Id, Destination.Answer, Revision) : null;
+            return snapshot = new Question(Id, number, Value.Prompt, question, answer, items.MoveToImmutable());
         }
     }
 
     private List<Row> rows = new();
+    private ImmutableArray<Question> questions = [];
     private Guid? localThread;
     private bool ordinary;
     private int first, last;
@@ -74,10 +106,32 @@ public sealed class ConversationIndex(Guid session)
     internal bool EndKnown => endKnown && !uncertain;
     internal int LocalPosition(Target target) => localThread.HasValue && target.Session == session
         ? rows.FindIndex(r => r.Id == target.QuestionId) : -1;
-    public DirectoryView Export() =>
-        new(session, sequence, StartKnown, EndKnown,
-            rows.Select((row, i) => row.Export(session, StartKnown ? i + 1 : null)).ToImmutableArray())
+    private void SetRows(List<Row> next)
+    {
+        rows = next;
+        // Drop obsolete rows during a multi-step jump even if no view is exported until landing.
+        if (questions.Length != rows.Count)
+            questions = [];
+        for (int i = 0; i < questions.Length; i++)
+            if (!rows[i].Matches(questions[i]))
+            {
+                questions = [];
+                break;
+            }
+    }
+
+    public DirectoryView Export()
+    {
+        if (questions.Length != rows.Count || (!questions.IsEmpty && questions[0].Number.HasValue != StartKnown))
+        {
+            var items = ImmutableArray.CreateBuilder<Question>(rows.Count);
+            for (int i = 0; i < rows.Count; i++)
+                items.Add(rows[i].Export(session, StartKnown ? i + 1 : null));
+            questions = items.MoveToImmutable();
+        }
+        return new(session, sequence, StartKnown, EndKnown, questions)
             { WindowStart = first, HasLocalHistory = localThread.HasValue, IsChatSnapshot = ordinary };
+    }
 
     public bool Expand(Target heading, bool expanded, bool all = false)
     {
@@ -85,14 +139,17 @@ public sealed class ConversationIndex(Guid session)
         if (heading.Session != session || heading.Kind != Destination.Heading || heading.Path == null || row == null ||
             row.Revision != heading.Revision || !row.Value.Sections.Any(s => s.Path.Parent == heading.Path))
             return false;
+        bool changed = false;
         if (all)
         {
             foreach (var section in row.Value.Sections)
                 if (section.Path.Parent is {} parent)
-                    row.Expansion[parent] = expanded;
+                    changed |= row.SetExpanded(parent, expanded);
         }
         else
-            row.Expansion[heading.Path] = expanded;
+            changed = row.SetExpanded(heading.Path, expanded);
+        if (changed)
+            questions = [];
         return true;
     }
 
@@ -143,11 +200,11 @@ public sealed class ConversationIndex(Guid session)
     }
 
     // Local history owns ordering. Only the verified slice gets live UIA slots.
-    private Merge ApplyLocal(LocalWindow local, List<Message> visible)
+    private Merge ApplyLocal(LocalWindow local, IReadOnlyList<Message> visible)
     {
         first = local.Offset;
         last = first + visible.Count;
-        var next = new List<Row>(local.Messages.Length);
+        var next = rows.Count == local.Messages.Length ? rows : new List<Row>(local.Messages.Length);
         bool samePrefix = localThread == local.Thread;
         for (int i = 0; i < local.Messages.Length; i++)
         {
@@ -157,19 +214,23 @@ public sealed class ConversationIndex(Guid session)
                 message = visible[i - first] with { Prompt = message.Prompt, MessageId = message.MessageId };
             samePrefix = samePrefix && i < rows.Count && rows[i].Value.MessageId == message.MessageId &&
                          rows[i].Value.Prompt == message.Prompt;
+            Row row;
             if (samePrefix)
             {
-                var row = rows[i];
+                row = rows[i];
                 // Keep the rendered heading spelling after leaving the viewport.
                 if (live || !ReferenceEquals(row.Source, local.Messages[i]))
                     row.Update(message);
-                next.Add(row);
             }
             else
-                next.Add(new Row(message));
-            next[i].Source = local.Messages[i];
+                row = new Row(message);
+            row.Source = local.Messages[i];
+            if (next == rows)
+                next[i] = row;
+            else
+                next.Add(row);
         }
-        rows = next;
+        SetRows(next);
         localThread = local.Thread;
         ordinary = local.Ordinary;
         startKnown = endKnown = true;
@@ -184,14 +245,16 @@ public sealed class ConversationIndex(Guid session)
         if (frame.Sequence <= sequence)
             return Merge.Stale;
         sequence = frame.Sequence;
+        // Only the exact parts used to verify a history slice can supply its live slots.
+        if (frame.VerifiedLocal is {} local)
+            return ApplyLocal(local, local.Visible);
         var incoming = Parser.Read(frame.Parts);
-        if (frame.Local is {} local)
-            return ApplyLocal(local, incoming);
         if (localThread.HasValue)
         {
             localThread = null;
             ordinary = false;
             rows.Clear();
+            questions = [];
             startKnown = endKnown = false;
         }
         if (incoming.Count == 0 && !(frame.AtStart && frame.AtEnd))
@@ -244,7 +307,7 @@ public sealed class ConversationIndex(Guid session)
             endKnown = false;
         startKnown |= frame.AtStart;
         endKnown |= frame.AtEnd;
-        rows = merged;
+        SetRows(merged);
         uncertain = false;
         return Merge.Applied;
     }

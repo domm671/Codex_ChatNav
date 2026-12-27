@@ -33,6 +33,14 @@ internal sealed class ConversationSwitch
 
 internal sealed class OverlayController : IDisposable
 {
+    // A late port creation belongs only to the worker that requested it.
+    sealed class ReaderConnection(IntPtr window, bool restore, ChatHistory history)
+    {
+        internal WindowsConversationPort? Port { get; private set; }
+        internal IConversationPort Open() => Port = new WindowsConversationPort(targetWindow: window,
+            restoreForTest: restore, localHistory: true, ordinaryHistory: history);
+    }
+
     readonly ConversationSwitch switching = new();
     readonly NavigatorView ui = new();
     readonly DispatcherTimer clock = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(95) };
@@ -40,15 +48,17 @@ internal sealed class OverlayController : IDisposable
     readonly Native.EventHandler changes;
     readonly IntPtr focusHook, moveHook;
     NavigationWorker? worker;
-    volatile WindowsConversationPort? reader;
+    ReaderConnection? reader;
     ConversationLayout? layout;
     DirectoryView? view;
     IntPtr host;
     Native.Rect previous;
     long refreshAt;
-    volatile int connection;
+    const int IdleReleaseMilliseconds = 60_000;
+    long releaseAt;
     int generation;
     bool busy, searching, disposed, tracking, lastMouse, watching;
+    bool historyReady;
     NativeSelection? down, pending;
     Guid? candidate;
     int? nativeIndex;
@@ -80,8 +90,8 @@ internal sealed class OverlayController : IDisposable
             if (view is { Complete: true, Questions.IsEmpty: false })
                 Select(view.Questions[0]);
         };
-        ui.Fold += h => Request(w => w.ExpandAsync(h.Target, !h.Expanded));
-        ui.FoldAll += (branch, expand) => Request(w => w.ExpandAllAsync(branch, expand));
+        ui.Fold += h => Fold(h.Target, !h.Expanded, false);
+        ui.FoldAll += (branch, expand) => Fold(branch, expand, true);
         ui.Jump += Jump;
         ui.Retry += () =>
         {
@@ -112,6 +122,7 @@ internal sealed class OverlayController : IDisposable
         };
         ui.Rail.MouseButtons += ObserveButtons;
         clock.Tick += (_, _) => Tick();
+        queue.ReplicaCommitted += OnReplicaCommitted;
         changes = (_, evt, hwnd, obj, _, _, _) =>
         {
             if (disposed)
@@ -124,6 +135,28 @@ internal sealed class OverlayController : IDisposable
         moveHook = Native.SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, changes, 0, 0, 2);
         clock.Start();
         clock.Dispatcher.BeginInvoke(DispatcherPriority.Background, Tick);
+    }
+
+    void OnReplicaCommitted(IntPtr owner, Guid session)
+    {
+        // Runs on the resident reader. All controller state belongs to the dispatcher.
+        clock.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            if (disposed || Paused || !tracking || owner != host || view?.Session != session || view.Complete)
+                return;
+            historyReady = true;
+            Tick();
+        });
+    }
+
+    void Fold(Target target, bool expand, bool all)
+    {
+        if (pending != null || open != target.QuestionId || view == null || view.Session != target.Session ||
+            layout?.Session != view.Session || layout.Sequence != view.Sequence)
+            return;
+        long sequence = view.Sequence;
+        Request(w => all ? w.ExpandAllCachedAsync(target, expand, sequence)
+                         : w.ExpandCachedAsync(target, expand, sequence));
     }
 
     // Coalesce input bursts without continually postponing the first capture.
@@ -153,6 +186,11 @@ internal sealed class OverlayController : IDisposable
     {
         if (disposed)
             return;
+        if (!tracking && worker != null && Environment.TickCount64 >= releaseAt)
+        {
+            DetachReader();
+            ui.ReleaseConversation();
+        }
         var fg = Native.GetForegroundWindow();
         if (!Paused && fg != host && ResidentHistory.OpeningFor(host)) return;
         if (Paused || fg == IntPtr.Zero || Native.IsIconic(fg) || (fg != host && !Native.IsChat(fg)))
@@ -164,23 +202,10 @@ internal sealed class OverlayController : IDisposable
         if (fg != host)
         {
             Suspend();
-            var old = worker;
-            worker = null;
-            reader = null;
-            if (old != null)
-                _ = Task.Run(old.Dispose);
+            DetachReader();
             host = fg;
-            int epoch = ++connection;
-            worker = new NavigationWorker(() =>
-                                          {
-                                              var port = new WindowsConversationPort(targetWindow: fg,
-                                                                                     restoreForTest: restoreForTest,
-                                                                                     localHistory: true,
-                                                                                     ordinaryHistory: queue.History);
-                                              if (epoch == connection)
-                                                  reader = port;
-                                              return port;
-                                          });
+            reader = new ReaderConnection(fg, restoreForTest, queue.History);
+            worker = new NavigationWorker(reader.Open);
         }
         if (!Native.GetWindowRect(host, out var window))
         {
@@ -222,15 +247,31 @@ internal sealed class OverlayController : IDisposable
             (Native.Down(0x1B) || (pressed && !lastMouse && down == null && !ui.Rail.IsMouseOver && !ui.Panel.IsMouseOver)))
             Dismiss();
         lastMouse = pressed;
-        if (!busy && Environment.TickCount64 >= refreshAt)
+        if (!busy && ((historyReady && pending == null && down == null) || Environment.TickCount64 >= refreshAt))
+        {
+            historyReady = false;
             Request(w => w.RefreshAsync(), passive: true);
+        }
+    }
+
+    // Let the reader release its own COM objects. Its last scan may still be in progress.
+    void DetachReader()
+    {
+        host = IntPtr.Zero;
+        var old = worker;
+        worker = null;
+        reader = null;
+        if (old != null)
+            _ = Task.Run(old.Dispose);
     }
 
     void Suspend()
     {
         queue.Observe(null);
+        historyReady = false;
         down = pending = null;
         tracking = false;
+        releaseAt = Environment.TickCount64 + IdleReleaseMilliseconds;
         Cancel();
         ui.Rail.Hide();
         ui.Panel.Hide();
@@ -290,6 +331,7 @@ internal sealed class OverlayController : IDisposable
                 if (switching.Press(point.X, layout, Environment.TickCount64))
                 {
                     queue.ResetVisit();
+                    historyReady = false;
                     open = null;
                     view = null;
                     layout = null;
@@ -407,7 +449,9 @@ internal sealed class OverlayController : IDisposable
         if (worker == null || !tracking || disposed)
             return;
         int stamp = ++generation;
-        inputRefresh.Stop();
+        // A cached fold cannot take the place of a pending wheel refresh.
+        if (passive || scroll)
+            inputRefresh.Stop();
         busy = true;
         SetSearching(scroll);
         if (!passive)
@@ -428,18 +472,23 @@ internal sealed class OverlayController : IDisposable
             return;
         busy = false;
         SetSearching(false);
-        refreshAt = Environment.TickCount64 + (open.HasValue ? 1150 : 1850);
+        // A local fold does not renew the UIA frame or the replica ticket.
+        bool localFold = !passive && !scroll && result.View != null && result.View.Session == view?.Session &&
+                         result.View.Sequence == view.Sequence;
+        if (!localFold)
+            refreshAt = Environment.TickCount64 + (open.HasValue ? 1150 : 1850);
         if (Native.GetForegroundWindow() != host && ResidentHistory.OpeningFor(host)) return;
         if (Native.GetForegroundWindow() != host || Native.IsIconic(host))
         {
             Suspend();
             return;
         }
-        var next = reader?.Layout;
+        var next = localFold ? layout : reader?.Port?.Layout;
         if (result.View == null || next == null || result.View.Session != next.Session ||
             result.View.Sequence != next.Sequence || result.View.Questions.IsEmpty)
         {
             queue.Observe(null);
+            historyReady = false;
             ui.Rail.Hide();
             ui.Panel.Hide();
             open = null;
@@ -454,13 +503,18 @@ internal sealed class OverlayController : IDisposable
         }
         if (view?.Session != next.Session)
         {
+            ui.ReleaseConversation(next.Session);
+            historyReady = false;
             open = null;
             retry = null;
             ui.SetStatus("");
         }
         view = result.View;
         layout = next;
-        queue.Observe(view.Complete ? null : reader?.MissingHistory);
+        if (view.Complete)
+            historyReady = false;
+        if (!localFold)
+            queue.Observe(view.Complete ? null : reader?.Port?.MissingHistory);
         UpdateMouse();
         int? opened = null;
         Question? preview = null;
@@ -520,6 +574,7 @@ internal sealed class OverlayController : IDisposable
 
     public void Dispose()
     {
+        queue.ReplicaCommitted -= OnReplicaCommitted;
         queue.Observe(null);
         disposed = true;
         clock.Stop();

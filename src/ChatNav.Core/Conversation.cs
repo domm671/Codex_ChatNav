@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Linq;
 
 namespace ChatNav.Core;
 
@@ -21,11 +20,13 @@ public sealed record Frame(Guid Session, long Sequence, bool AtStart, bool AtEnd
                            double? ScrollPercent = null)
 {
     internal LocalWindow? Local { get; init; }
-    public bool HasLocalHistory => Local != null;
-    public int? IndexedCount => Local?.Messages.Length;
+    internal LocalWindow? VerifiedLocal => Local?.Captured == Parts ? Local : null;
+    public bool HasLocalHistory => VerifiedLocal != null;
+    public int? IndexedCount => VerifiedLocal?.Messages.Length;
 }
 
-internal sealed record LocalWindow(Guid Thread, ImmutableArray<Message> Messages, int Offset, bool Ordinary);
+internal sealed record LocalWindow(Guid Thread, ImmutableArray<Message> Messages, int Offset, bool Ordinary,
+                                   ImmutableArray<Part> Captured, IReadOnlyList<Message> Visible);
 
 public sealed record HeadingPath(HeadingPath? Parent, int Level, string Title, int Occurrence)
 {
@@ -79,10 +80,16 @@ internal sealed record Message(string Prompt, string? MessageId, string? Respons
         return Prompt.Length != 0 && Prompt == other.Prompt;
     }
 
-    public bool IsContinuationOf(Message old) =>
-        Prompt == old.Prompt && ResponseId == old.ResponseId && !(old.AnswerSlot.HasValue && !AnswerSlot.HasValue) &&
-        Sections.Length >= old.Sections.Length &&
-        old.Sections.Select(s => s.Path).SequenceEqual(Sections.Take(old.Sections.Length).Select(s => s.Path));
+    public bool IsContinuationOf(Message old)
+    {
+        if (Prompt != old.Prompt || ResponseId != old.ResponseId || (old.AnswerSlot.HasValue && !AnswerSlot.HasValue) ||
+            Sections.Length < old.Sections.Length)
+            return false;
+        for (int i = 0; i < old.Sections.Length; i++)
+            if (Sections[i].Path != old.Sections[i].Path)
+                return false;
+        return true;
+    }
 }
 
 internal static class Parser

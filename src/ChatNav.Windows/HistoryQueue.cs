@@ -15,6 +15,7 @@ public sealed record HistoryRequest(Frame Frame, string Title, int? NativeCount)
 public sealed class HistoryQueue
 {
     public ChatHistory History { get; } = new();
+    public event Action<IntPtr, Guid>? ReplicaCommitted;
     private readonly object gate = new();
     private HistoryRequest? current;
     private Guid ticket;
@@ -137,14 +138,18 @@ public sealed class HistoryQueue
 
     public void CommitReplica(Guid expected, string title, DirectoryView view)
     {
+        HistoryRequest accepted;
         lock (gate)
         {
             if (Pending() is not {} work || work.Ticket != expected || work.Request.Title != title)
                 throw new InvalidDataException("Expired request");
-            History.AcceptReplica(view, work.Request.Frame, title, work.Request.NativeCount);
+            accepted = work.Request;
+            History.AcceptReplica(view, accepted.Frame, title, accepted.NativeCount);
             int headings = view.Questions.Sum(q => q.Headings.Length);
             resident = $"上次补全 {view.Questions.Length} 轮、{headings} 个标题";
             current = null;
         }
+        // Notify only after publishing the verified snapshot and releasing the queue lock.
+        ReplicaCommitted?.Invoke(accepted.Owner, accepted.Frame.Session);
     }
 }

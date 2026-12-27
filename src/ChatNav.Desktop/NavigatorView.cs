@@ -130,7 +130,11 @@ internal sealed partial class NavigatorView
         caption.Foreground = BrushOf("Muted");
         top.Children.Add(caption);
         DockTo(panel, top, Dock.Top);
-        prompt = ButtonOf("Prompt", Label(""), "定位用户提问", () => Jump?.Invoke(displayed!.Target));
+        prompt = ButtonOf("Prompt", Label(""), "定位用户提问", () =>
+        {
+            if (displayed != null)
+                Jump?.Invoke(displayed.Target);
+        });
         prompt.Padding = new Thickness(7, 2, 7, 3);
         DockTo(panel, prompt, Dock.Top);
         DockTo(panel, Line(), Dock.Top);
@@ -184,65 +188,116 @@ internal sealed partial class NavigatorView
         action.Visibility = retry ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    // Each click handler owns exactly one immutable heading. Reuse the line only
+    // if the full target (including revision, path and occurrence) still agrees.
+    sealed class HeadingLine(Heading item, Button link, Button? arrow) : DockPanel
+    {
+        public Heading Item { get; } = item;
+        public void Renumber(int ordinal)
+        {
+            AutomationProperties.SetAutomationId(link, "Heading-" + ordinal);
+            if (arrow != null)
+                AutomationProperties.SetAutomationId(arrow, "Fold-" + ordinal);
+        }
+    }
+
+    HeadingLine MakeLine(Heading item, int ordinal)
+    {
+        Button? arrow = null;
+        if (item.HasChildren)
+        {
+            arrow = ButtonOf("Fold-" + ordinal, Icon(item.Expanded ? "M1,2 L6,7 11,2" : "M3,1 L8,6 3,11", 9),
+                             item.Expanded ? "折叠子标题" : "展开子标题", () => Fold?.Invoke(item));
+            arrow.Width = 24;
+            arrow.Height = 24;
+            arrow.Padding = new Thickness(0);
+        }
+        var text = Label(item.Path.Title, 13, item.Path.Depth == 1);
+        var link = ButtonOf("Heading-" + ordinal, text, Short(item.Path.Title, 240), () => Jump?.Invoke(item.Target));
+        link.Height = 28;
+        link.Padding = new Thickness(item.HasChildren ? 4 : 28, 0, 6, 0);
+        if (item.Path.Depth > 1)
+            link.Foreground = BrushOf("Muted");
+        var line = new HeadingLine(item, link, arrow) { Height = 29 };
+        for (int i = 1; i < Math.Min(6, item.Path.Depth); i++)
+        {
+            var guide = new Border { Width = 16, Child = new Border {
+                Width = 1, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,0,4,0),
+                Background = BrushOf("Edge") } };
+            DockTo(line, guide, Dock.Left);
+        }
+        if (arrow != null)
+            DockTo(line, arrow, Dock.Left);
+        line.Children.Add(link);
+        return line;
+    }
+
+    void UpdateLines(Heading[] visible, bool keep)
+    {
+        // Folding a branch changes a single contiguous range. Keep both sides
+        // attached and remove hidden descendants rather than caching controls.
+        var lines = entries.Children;
+        int oldCount = lines.Count;
+        int limit = keep ? Math.Min(oldCount, visible.Length) : 0;
+        int start = 0, tail = 0;
+        while (start < limit && lines[start] is HeadingLine first && first.Item == visible[start])
+            start++;
+        while (start + tail < limit && lines[oldCount - 1 - tail] is HeadingLine last &&
+               last.Item == visible[visible.Length - 1 - tail])
+            tail++;
+        if (start + tail == 0)
+            lines.Clear();
+        else if (oldCount > start + tail)
+            lines.RemoveRange(start, oldCount - start - tail);
+        int end = visible.Length - tail;
+        for (int i = start; i < end; i++)
+        {
+            var line = MakeLine(visible[i], i + 1);
+            if (tail == 0)
+                lines.Add(line);
+            else
+                lines.Insert(i, line);
+        }
+        if (oldCount != visible.Length)
+            for (int i = end; i < visible.Length; i++)
+                ((HeadingLine)lines[i]).Renumber(i + 1);
+    }
+
     public void ShowQuestion(Question q, string title, bool verifying = false)
     {
         caption.Text = verifying ? title + " · 核对中" : title;
         prompt.IsEnabled = answerRow.IsEnabled = entries.IsEnabled = !verifying;
-        if (displayed?.Id == q.Id && displayed.Prompt == q.Prompt && displayed.Answer == q.Answer &&
-            displayed.Headings.SequenceEqual(q.Headings))
+        bool keep = displayed?.Id == q.Id && displayed.Target == q.Target;
+        bool samePrompt = keep && displayed!.Prompt == q.Prompt;
+        if (samePrompt && displayed!.Answer == q.Answer && displayed.Headings.SequenceEqual(q.Headings))
             return;
-        bool keep = displayed?.Id == q.Id;
         displayed = q;
-        var snippet = Label(q.Prompt.Length == 0 ? "用户提问" : Short(q.Prompt, 158), 14, true);
-        snippet.TextWrapping = TextWrapping.Wrap;
-        snippet.LineHeight = 21;
-        snippet.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-        snippet.MaxHeight = 42;
-        snippet.Measure(new Size(Placement.PanelWidth - 42, 42));
-        prompt.Height = snippet.DesiredSize.Height + 5;
-        prompt.Content = snippet;
-        prompt.ToolTip =
-            new TextBlock { Text = Short(q.Prompt, 250), TextWrapping = TextWrapping.Wrap, MaxWidth = 280 };
+        if (!samePrompt)
+        {
+            var snippet = Label(q.Prompt.Length == 0 ? "用户提问" : Short(q.Prompt, 158), 14, true);
+            snippet.TextWrapping = TextWrapping.Wrap;
+            snippet.LineHeight = 21;
+            snippet.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+            snippet.MaxHeight = 42;
+            snippet.Measure(new Size(Placement.PanelWidth - 42, 42));
+            prompt.Height = snippet.DesiredSize.Height + 5;
+            prompt.Content = snippet;
+            prompt.ToolTip =
+                new TextBlock { Text = Short(q.Prompt, 250), TextWrapping = TextWrapping.Wrap, MaxWidth = 280 };
+        }
         answer.IsEnabled = q.Answer != null;
         tally.Text = q.Headings.Length + " 个标题";
         expandAll = q.Headings.Any(h => h.HasChildren && !h.Expanded);
         string actionText = expandAll ? "全部展开" : "全部收起";
-        toggleAll.Content = Label(actionText, 12);
-        AutomationProperties.SetName(toggleAll, actionText);
-        toggleAll.ToolTip = null;
-        toggleAll.Visibility = q.Headings.Any(h => h.HasChildren) ? Visibility.Visible : Visibility.Collapsed;
-        entries.Children.Clear();
-        int ordinal = 0;
-        var visible = q.VisibleHeadings().ToArray();
-        foreach (var item in visible)
+        if (toggleAll.Content is not TextBlock label || label.Text != actionText)
         {
-            ordinal++;
-            var line = new DockPanel { Height = 29 };
-            for (int i = 1; i < Math.Min(6, item.Path.Depth); i++)
-            {
-                var guide = new Border { Width = 16, Child = new Border {
-                    Width = 1, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,0,4,0),
-                    Background = BrushOf("Edge") } };
-                DockTo(line, guide, Dock.Left);
-            }
-            if (item.HasChildren)
-            {
-                var arrow = ButtonOf("Fold-" + ordinal, Icon(item.Expanded ? "M1,2 L6,7 11,2" : "M3,1 L8,6 3,11", 9),
-                                     item.Expanded ? "折叠子标题" : "展开子标题", () => Fold?.Invoke(item));
-                arrow.Width = 24;
-                arrow.Height = 24;
-                arrow.Padding = new Thickness(0);
-                DockTo(line, arrow, Dock.Left);
-            }
-            var text = Label(item.Path.Title, 13, item.Path.Depth == 1);
-            var link = ButtonOf("Heading-" + ordinal, text, Short(item.Path.Title, 240), () => Jump?.Invoke(item.Target));
-            link.Height = 28;
-            link.Padding = new Thickness(item.HasChildren ? 4 : 28, 0, 6, 0);
-            if (item.Path.Depth > 1)
-                link.Foreground = BrushOf("Muted");
-            line.Children.Add(link);
-            entries.Children.Add(line);
+            toggleAll.Content = Label(actionText, 12);
+            AutomationProperties.SetName(toggleAll, actionText);
+            toggleAll.ToolTip = null;
         }
+        toggleAll.Visibility = q.Headings.Any(h => h.HasChildren) ? Visibility.Visible : Visibility.Collapsed;
+        var visible = q.VisibleHeadings().ToArray();
+        UpdateLines(visible, keep);
         if (visible.Length == 0)
         {
             var empty = Label(q.Answer == null ? "等待回答…" : "本轮回答没有标题", 12);
@@ -254,6 +309,29 @@ internal sealed partial class NavigatorView
         if (!keep)
             outline.ScrollToTop();
         bodyHeight = 28 + 27 + prompt.Height + 13 + 28 + (visible.Length == 0 ? 35 : Math.Min(12, visible.Length) * 29);
+    }
+
+    // Hidden windows still own their controls and the last immutable directory.
+    // A brief focus change can keep both if the next capture is the same session.
+    internal void ReleaseConversation(Guid? keepSession = null)
+    {
+        if (keepSession.HasValue && (last == null || last.Session == keepSession) &&
+            (displayed == null || displayed.Target.Session == keepSession))
+            return;
+        LeaveTimeline();
+        last = null;
+        viewport = null;
+        marker = null;
+        active.Clear();
+        nodes.Clear();
+        railItems.Children.Clear();
+        firstQuestion.IsEnabled = false;
+        previewText.Text = "";
+        displayed = null;
+        entries.Children.Clear();
+        prompt.Content = prompt.ToolTip = null;
+        caption.Text = tally.Text = "";
+        bodyHeight = 0;
     }
 
     internal void Close()

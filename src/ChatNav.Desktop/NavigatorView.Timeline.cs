@@ -98,7 +98,7 @@ internal sealed partial class NavigatorView
         return button;
     }
 
-    internal void Highlight(int index)
+    internal void Highlight(int index, bool repaint = false)
     {
         int previous = hover;
         hover = index;
@@ -127,7 +127,7 @@ internal sealed partial class NavigatorView
                 line.Background = i == index ? focused : index < 0 && active.Contains(i) ? current : idle;
             }
         }
-        if (previous < 0 || index < 0)
+        if (repaint || previous < 0 || index < 0)
             Paint(0, nodes.Count);
         else if (previous != index)
         {
@@ -183,41 +183,63 @@ internal sealed partial class NavigatorView
 
     public void Render(DirectoryView view, Guid? selected, ConversationLayout region)
     {
-        bool changed = last == null || last.Session != view.Session ||
-            !last.Questions.Select(q => q.Id).SequenceEqual(view.Questions.Select(q => q.Id));
+        // Nodes capture their index. A stable prefix is safe even when the tail
+        // changes, but prepending or editing must replace every shifted node.
+        int shared = 0;
+        if (last?.Session == view.Session)
+            while (shared < nodes.Count && shared < view.Questions.Length &&
+                   last.Questions[shared].Id == view.Questions[shared].Id)
+                shared++;
+        bool changed = shared != nodes.Count || shared != view.Questions.Length;
         if (changed)
         {
-            LeaveTimeline();
+            if (hover >= shared)
+                LeaveTimeline();
             double scroll = list.VerticalOffset;
             Guid? first = last?.Questions.FirstOrDefault()?.Id;
-            nodes.Clear();
-            railItems.Children.Clear();
-            for (int i = 0; i < view.Questions.Length; i++)
+            if (nodes.Count > shared)
+            {
+                railItems.Children.RemoveRange(shared, nodes.Count - shared);
+                nodes.RemoveRange(shared, nodes.Count - shared);
+            }
+            for (int i = shared; i < view.Questions.Length; i++)
             {
                 var b = Node(i);
                 nodes.Add(b);
                 railItems.Children.Add(b);
             }
-            int offset = view.Questions.TakeWhile(q => q.Id != first).Count();
-            list.ScrollToVerticalOffset(offset < nodes.Count ? scroll + Placement.RowHeight * offset : 0);
+            if (shared == 0)
+            {
+                int offset = view.Questions.TakeWhile(q => q.Id != first).Count();
+                list.ScrollToVerticalOffset(offset < nodes.Count ? scroll + Placement.RowHeight * offset : 0);
+            }
         }
-        Button? target = null;
+        int target = -1;
         active.Clear();
         // A native highlight is a reading hint only. It may cover several questions.
         var strip = region.BuiltIn;
         bool synced = view.Complete && strip != null && strip.Buttons.Length == nodes.Count && !strip.Current.IsEmpty;
         if (synced)
             active.UnionWith(strip!.Current);
+        var idle = BrushOf("Tick");
+        var current = BrushOf("TickActive");
         for (int i = 0; i < nodes.Count; i++)
         {
             var q = view.Questions[i];
             if (selected == q.Id)
-                target = nodes[i];
+                target = i;
             int local = i - view.WindowStart;
             if (selected == q.Id || (!synced && (uint)local < region.PromptTops.Length &&
                 (uint)region.PromptTops[local] < region.Bottom - region.Top))
                 active.Add(i);
-            if (changed || last!.Questions[i].Prompt != q.Prompt || last.Questions[i].Number != q.Number)
+            if (hover < 0)
+            {
+                var line = (Border)nodes[i].Content;
+                var brush = active.Contains(i) ? current : idle;
+                if (line.Background != brush)
+                    line.Background = brush;
+            }
+            if (i >= shared || last!.Questions[i].Prompt != q.Prompt || last.Questions[i].Number != q.Number)
             {
                 string label = q.Number.HasValue ? $"第 {q.Number} 条" : "已加载 · " + (i + 1);
                 AutomationProperties.SetName(nodes[i], label + "  " + Short(q.Prompt, 112));
@@ -226,11 +248,19 @@ internal sealed partial class NavigatorView
         last = view;
         firstQuestion.IsEnabled = view.Complete && !view.Questions.IsEmpty;
         viewport = region;
-        Highlight(hover);
+        if (changed && hover >= 0)
+            Highlight(hover, repaint: true);
         if (Preview.IsVisible)
             ShowPreview();
-        if ((changed || marker != selected) && !Rail.IsMouseOver && target != null)
-            target.Dispatcher.BeginInvoke(() => target.BringIntoView());
+        if (target >= 0 && (target >= shared || marker != selected) && !Rail.IsMouseOver)
+        {
+            var node = nodes[target];
+            node.Dispatcher.BeginInvoke(() =>
+            {
+                if (node.Parent == railItems && marker == selected && !Rail.IsMouseOver)
+                    node.BringIntoView();
+            });
+        }
         marker = selected;
     }
 

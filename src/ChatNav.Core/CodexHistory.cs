@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
@@ -16,7 +17,7 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
     private Guid thread;
     private string? path;
     private long offset;
-    private DateTime modified;
+    private (long Length, DateTime Time)? scanned;
     private readonly List<Part> parts = new();
     private ImmutableArray<Message> history = [];
     private readonly HashSet<string> seen = new();
@@ -101,18 +102,22 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
                 return frame;
             // The title alone never authorizes displaying a local transcript.
             int match = -1;
-            var prompts = visible.Select(v => (Full: Normalize(v.Prompt),
-                Clean: Normalize(TimeLabel.Replace(v.Prompt, "")))).ToArray();
-            for (int i = 0; i <= history.Length - visible.Count; i++)
+            var prompts = new (string Full, string Clean)[visible.Count];
+            for (int j = 0; j < visible.Count; j++)
             {
-                if ((frame.AtStart && i != 0) || (frame.AtEnd && i + visible.Count != history.Length))
-                    continue;
+                string prompt = visible[j].Prompt, full = Normalize(prompt);
+                var clean = TimeLabel.Replace(prompt, "");
+                prompts[j] = (full, clean == prompt ? full : Normalize(clean));
+            }
+            int last = history.Length - visible.Count;
+            for (int i = frame.AtEnd ? last : 0; i <= (frame.AtStart ? 0 : last); i++)
+            {
                 bool equal = true;
                 for (int j = 0; j < visible.Count; j++)
                 {
                     var variants = aliases[history[i + j].MessageId!];
                     var (full, clean) = prompts[j];
-                    if (!variants.Any(p => p.Length > 0 && (p == full || p == clean)))
+                    if (!MatchesPrompt(variants, full, clean))
                     {
                         equal = false;
                         break;
@@ -124,11 +129,31 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
                     return frame;
                 match = i;
             }
-            return match < 0 ? frame : frame with { Local = new(thread, history, match, ordinary) };
+            return match < 0 ? frame : frame with { Local = new(thread, history, match, ordinary, frame.Parts, visible) };
     }
 
-    internal static string Normalize(string value) =>
-        string.Concat(value.Where(c => !char.IsWhiteSpace(c) && c != '\u200b'));
+    private static bool MatchesPrompt(string[] variants, string full, string clean)
+    {
+        foreach (string p in variants)
+            if (p.Length > 0 && (p == full || p == clean))
+                return true;
+        return false;
+    }
+
+    internal static string Normalize(string value)
+    {
+        static bool Keep(char c) => !char.IsWhiteSpace(c) && c != '\u200b';
+        int length = 0;
+        foreach (char c in value)
+            if (Keep(c)) length++;
+        if (length == value.Length) return value;
+        return string.Create(length, value, static (span, text) =>
+        {
+            int i = 0;
+            foreach (char c in text)
+                if (Keep(c)) span[i++] = c;
+        });
+    }
 
     private static readonly Regex TimeLabel = new(@"\n[^\r\n]{0,24}?\d{1,2}:\d{2}\s*(?:AM|PM)?\s*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
@@ -142,50 +167,116 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
         unsupportedBranch = false;
         history = [];
         offset = 0;
+        scanned = null;
     }
 
-    // Only commit newline-terminated records. An in-progress write will be retried
-    // at its original byte offset, including split multibyte UTF-8 characters.
+    // Only commit newline-terminated records. An unchanged partial line can wait
+    // until the next write, then it is read from its original byte offset.
     private void ReadChanges(string file)
     {
         var info = new FileInfo(file);
-        if (info.Length < offset || (info.Length == offset && info.LastWriteTimeUtc != modified))
+        var stamp = (info.Length, info.LastWriteTimeUtc);
+        if (scanned == stamp)
+            return;
+        if (info.Length < offset || (scanned is {} previous && info.Length <= previous.Length))
             Reset();
-        modified = info.LastWriteTimeUtc;
-        if (unsupportedBranch || info.Length == offset)
+        if (unsupportedBranch)
             return;
         using var input = Open(file);
         input.Position = offset;
-        long remaining = info.Length - offset;
-        byte[] buffer = new byte[65536];
-        using var pending = new MemoryStream();
-        int originalCount = parts.Count, reparseFrom = lastPrompt;
-        while (remaining > 0)
+        int originalCount = parts.Count;
+        var buffer = ArrayPool<byte>.Shared.Rent(65536);
+        try
         {
-            int read = input.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
-            if (read == 0)
-                break;
-            remaining -= read;
-            int start = 0;
-            for (int i = 0; i < read; i++)
-            {
-                if (buffer[i] != '\n')
-                    continue;
-                pending.Write(buffer, start, i - start);
-                Consume(pending.GetBuffer().AsMemory(0, (int)pending.Length));
-                if (unsupportedBranch)
-                    return;
-                offset += pending.Length + 1;
-                pending.SetLength(0);
-                start = i + 1;
-            }
-            pending.Write(buffer, start, read - start);
+            Scan(input, buffer, info.Length);
         }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+        }
+        if (unsupportedBranch)
+        {
+            // Remember the rejected file without retaining an unusable transcript.
+            Reset();
+            unsupportedBranch = true;
+            scanned = stamp;
+            return;
+        }
+        if (input.Position == info.Length)
+            scanned = stamp;
         if (parts.Count != originalCount)
         {
-            // Appends can finish the last in-progress answer or introduce new prompts.
-            var tail = Parser.Read(parts.Skip(reparseFrom).ToImmutableArray());
+            // Only the last prompt and its answer can change on a later append.
+            var tail = Parser.Read(parts.ToImmutableArray());
             history = history.Take(Math.Max(0, history.Length - 1)).Concat(tail).ToImmutableArray();
+            if (lastPrompt > 0)
+            {
+                parts.RemoveRange(0, lastPrompt);
+                if (parts.Capacity > 4096 && parts.Count < parts.Capacity / 4)
+                    parts.TrimExcess();
+                lastPrompt = 0;
+            }
+        }
+    }
+
+    // A long tool output can mention only one marker. Require the same pair
+    // as Consume even when the two markers occur in different blocks.
+    private struct LineMarkers
+    {
+        private bool rollback, completed, message;
+        public bool Include(ReadOnlySpan<byte> bytes)
+        {
+            rollback |= bytes.IndexOf("thread_rolled_back"u8) >= 0;
+            completed |= bytes.IndexOf("item_completed"u8) >= 0;
+            message |= bytes.IndexOf("UserMessage"u8) >= 0 || bytes.IndexOf("AgentMessage"u8) >= 0;
+            return rollback || (completed && message);
+        }
+    }
+
+    private void Scan(FileStream input, byte[] buffer, long length)
+    {
+        int carry = 0;
+        var markers = new LineMarkers();
+        while (input.Position < length)
+        {
+            long start = input.Position - carry;
+            int read = input.Read(buffer, carry, (int)Math.Min(buffer.Length - carry, length - input.Position));
+            if (read == 0) return;
+            var block = buffer.AsMemory(0, carry + read);
+            int end;
+            while ((end = block.Span.IndexOf((byte)'\n')) >= 0)
+            {
+                var line = block[..end];
+                if (start == offset)
+                    Consume(line);
+                else if (markers.Include(line.Span))
+                {
+                    // An unusually long candidate was scanned in pieces. Only
+                    // materialize it once, at the exact length, after its newline.
+                    long size = start + end - offset;
+                    if (size > Array.MaxLength) throw new IOException("Oversized history record");
+                    var bytes = GC.AllocateUninitializedArray<byte>((int)size);
+                    long resume = input.Position;
+                    input.Position = offset;
+                    input.ReadExactly(bytes);
+                    input.Position = resume;
+                    Consume(bytes);
+                }
+                if (unsupportedBranch) return;
+                markers = default;
+                start += end + 1;
+                offset = start;
+                block = block[(end + 1)..];
+            }
+            // Keep small split lines intact. For larger ones, preserve enough
+            // overlap to detect either event marker split across two reads.
+            if (block.Length > buffer.Length / 2)
+            {
+                markers.Include(block.Span);
+                block = block[^("thread_rolled_back"u8.Length - 1)..];
+            }
+            carry = block.Length;
+            block.Span.CopyTo(buffer);
         }
     }
 
@@ -215,6 +306,8 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
         string? id = item.GetProperty("id").GetString();
         if (string.IsNullOrEmpty(id) || !seen.Add(id))
             return;
+        if (kind == "AgentMessage" && (!item.TryGetProperty("phase", out var phase) || phase.GetString() != "final_answer"))
+            return;
         string text = string.Join("\n", item.GetProperty("content").EnumerateArray()
             .Where(c => c.TryGetProperty("type", out var t) && t.GetString() is "text" or "Text")
             .Select(c => c.GetProperty("text").GetString()));
@@ -222,11 +315,13 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
         {
             lastPrompt = parts.Count;
             var display = DisplayPrompt(text, out var combined);
-            aliases[id] = [Normalize(display), Normalize(text), Normalize(combined)];
+            string normalized = Normalize(display);
+            aliases[id] = display == text && combined.Length == 0
+                ? [normalized] : [normalized, Normalize(text), Normalize(combined)];
             parts.Add(new(PartKind.User, -1, MessageId: id));
             parts.Add(new(PartKind.Text, -1, display));
         }
-        else if (item.TryGetProperty("phase", out var phase) && phase.GetString() == "final_answer")
+        else
         {
             parts.Add(new(PartKind.Assistant, -1));
             parts.Add(new(PartKind.Text, -1));

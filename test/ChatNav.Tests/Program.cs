@@ -8,7 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ChatNav.Core;
 
-internal static class Program
+internal static partial class Program
 {
     static readonly Guid Session = Guid.NewGuid();
     static readonly Budget Fast = new(6, 2500, 0);
@@ -217,6 +217,7 @@ internal static class Program
         public Action? CaptureHook;
         public readonly List<ActionKind> Moves = new();
         private long seq;
+        public long Captures => seq;
         public Frame Capture()
         {
             var snapshot = Page with { Sequence = ++seq };
@@ -238,6 +239,61 @@ internal static class Program
 
     static void WorkerTests()
     {
+        static Frame Branch() => Full(0, U(), T(0, "Q"), A(), H(1, 1, "A"), H(2, 2, "B"), H(3, 3, "C"));
+        Check("cached folds reuse the verified view, jumps and ordinary folds still capture", () =>
+        {
+            var fake = new Fake(Branch()) { Hit = Alignment.Visible };
+            using var worker = new NavigationWorker(() => fake);
+            var view = worker.RefreshAsync().Result.View!;
+            var target = view.Questions[0].Headings[0].Target;
+            var folded = worker.ExpandCachedAsync(target, false, view.Sequence).Result;
+            Expect(folded.Status == Outcome.Updated && folded.View!.Sequence == view.Sequence &&
+                   folded.View.Questions[0].VisibleHeadings().Count() == 1, "fold");
+            var all = worker.ExpandAllCachedAsync(target, true, view.Sequence).Result;
+            Expect(all.Status == Outcome.Updated && all.View!.Questions[0].VisibleHeadings().Count() == 3 &&
+                   view.Questions[0].VisibleHeadings().Count() == 2 && fake.Captures == 1, "expand all");
+            Expect(worker.JumpAsync(target, Fast).Result.Status == Outcome.Visible && fake.Captures == 2, "verify jump");
+            Expect(worker.ExpandAsync(target, false).Result.Status == Outcome.Updated && fake.Captures == 3, "fresh");
+        });
+        Check("outdated fold sequence, revision, branch or session requires a fresh capture", () =>
+        {
+            var fake = new Fake(Branch());
+            using var worker = new NavigationWorker(() => fake);
+            var view = worker.RefreshAsync().Result.View!;
+            var target = view.Questions[0].Headings[0].Target;
+            worker.RefreshAsync().Wait();
+            var result = worker.ExpandCachedAsync(target, false, view.Sequence).Result;
+            Expect(result.Status == Outcome.Updated && result.View!.Sequence == 3 && fake.Captures == 3, "old view");
+            foreach (var invalid in new[] { target with { Revision = target.Revision + 1 },
+                                            view.Questions[0].Headings[2].Target,
+                                            target with { Session = Guid.NewGuid() } })
+            {
+                var before = fake.Captures;
+                result = worker.ExpandAllCachedAsync(invalid, true, before).Result;
+                Expect(result.Status == Outcome.Stale && fake.Captures == before + 1, "invalid branch");
+                worker.RefreshAsync().Wait();
+            }
+        });
+        Check("a superseded capture invalidates cached folding before a session switch", () =>
+        {
+            var fake = new Fake(Branch());
+            using var worker = new NavigationWorker(() => fake);
+            var view = worker.RefreshAsync().Result.View!;
+            using var entered = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            fake.CaptureHook = () =>
+            {
+                entered.Set();
+                if (!release.Wait(2000)) throw new TimeoutException();
+            };
+            var reading = worker.RefreshAsync();
+            Expect(entered.Wait(1500), "reader start");
+            fake.Page = Branch() with { Session = Guid.NewGuid() };
+            var fold = worker.ExpandCachedAsync(view.Questions[0].Headings[0].Target, false, view.Sequence);
+            release.Set();
+            Expect(reading.Result.Status == Outcome.Cancelled && fold.Result.Status == Outcome.Stale &&
+                   fake.Captures == 3 && fake.Moves.Count == 0, "must recheck switched session");
+        });
         Check("read only refresh, bounded on-demand loading and earlier target",
               () =>
               {
@@ -547,9 +603,12 @@ internal static class Program
     static void Main()
     {
         IndexTests();
+        IndexReuseTests();
         WorkerTests();
         LocalTests();
+        JsonLineTests();
         ChatTests();
+        ChatHistoryBudgetTests.Run(Check);
         Console.WriteLine($"Passed {passed} tests");
     }
 }
