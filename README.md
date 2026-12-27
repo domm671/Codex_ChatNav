@@ -1,5 +1,7 @@
 # Codex_ChatNav
 
+**简体中文** · [English](README.en.md)
+
 Codex_ChatNav 为 Windows 版 ChatGPT 的普通对话和 Codex 对话提供两级导航。
 
 - **从第一轮就显示导航栏。** 即使对话只有 1～3 轮，官方导航栏尚未出现，Codex_ChatNav 也会在正文左侧为每轮提问显示一条短线。悬停即可预览提问。
@@ -15,7 +17,7 @@ Codex_ChatNav 是独立运行的非官方托盘程序。它通过 Windows UI Aut
 
 [**下载 Windows x64 便携版 v1.0.2（ZIP，约 73 MiB）**](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.2/Codex_ChatNav-v1.0.2-win-x64.zip) · [最新版本](https://github.com/domm671/Codex_ChatNav/releases/latest) · [SHA-256 校验文件](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.2/Codex_ChatNav-v1.0.2-win-x64.zip.sha256)
 
-**不希望 ChatGPT 打开新窗口时，请使用[当前源码构建](#从源码运行)。** 上方 v1.0.2 便携版仍可能为普通长对话打开临时窗口。切换版本前请先从托盘退出旧版。
+**不希望 ChatGPT 打开新窗口时，请使用[当前源码构建](#build-from-source)。** 上方 v1.0.2 便携版仍可能为普通长对话打开临时窗口。切换版本前请先从托盘退出旧版。
 
 便携版已包含 .NET 运行时，无需安装 SDK 或单独安装 .NET。
 
@@ -25,6 +27,8 @@ Codex_ChatNav 是独立运行的非官方托盘程序。它通过 Windows UI Aut
 4. 要退出或更新，请右键单击托盘图标，选择“退出 ChatNav”。更新时将新版解压到新文件夹，再启动其中的程序。
 
 如需校验下载，在 ZIP 所在目录打开 PowerShell，运行 `Get-FileHash .\Codex_ChatNav-v1.0.2-win-x64.zip -Algorithm SHA256`，与校验文件中的哈希值比对。
+
+<a id="build-from-source"></a>
 
 ## 从源码运行
 
