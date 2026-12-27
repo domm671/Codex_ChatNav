@@ -29,7 +29,7 @@ public sealed record ConversationLayout(Guid Session, long Sequence, int Left, i
     public ImmutableArray<int> PromptTops { get; init; } = [];
 }
 
-public sealed class WindowsConversationPort : IConversationPort, IQuestionTimeline, IDirectoryObserver
+public sealed class WindowsConversationPort : IConversationPort, IQuestionTimeline
 {
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
@@ -61,8 +61,6 @@ public sealed class WindowsConversationPort : IConversationPort, IQuestionTimeli
     private readonly IntPtr hwnd;
     private int tiny;
     public ConversationLayout? Layout { get; private set; }
-    private string? ordinaryTitle;
-    private ImmutableArray<Question> lastSaved;
     private IUIAutomationElement? region;
     private Guid session;
     private long sequence;
@@ -70,16 +68,14 @@ public sealed class WindowsConversationPort : IConversationPort, IQuestionTimeli
     private readonly bool restoreForTest;
     private readonly bool trace;
     private readonly CodexHistory? history;
-    private readonly ChatHistory? ordinaryHistory;
     private int? nativeCount;
     private IUIAutomationElementArray? timeline;
     private string? documentTitle;
     private (Frame Frame, double Percent)? restore;
 
     public WindowsConversationPort(bool activate = false, bool restoreForTest = false, bool trace = false,
-                                   IntPtr targetWindow = default, bool localHistory = false, ChatHistory? ordinaryHistory = null)
+                                   IntPtr targetWindow = default, bool localHistory = false)
     {
-        this.ordinaryHistory = ordinaryHistory;
         this.trace = trace;
         if (localHistory)
             history = new CodexHistory(Environment.GetEnvironmentVariable("CODEX_HOME") ??
@@ -233,7 +229,6 @@ public sealed class WindowsConversationPort : IConversationPort, IQuestionTimeli
 
     public Frame Capture()
     {
-        ordinaryTitle = null;
         tiny = Math.Max(3, (int)Math.Ceiling(3 * GetDpiForWindow(hwnd) / 96.0));
         var host = automation.ElementFromHandle(hwnd);
         var condition = automation.CreateAndCondition(automation.CreatePropertyCondition(Type, Group),
@@ -263,13 +258,10 @@ public sealed class WindowsConversationPort : IConversationPort, IQuestionTimeli
         }
         if (match == null)
             throw new InvalidOperationException("Conversation not ready");
-        var title = history == null && ordinaryHistory == null ? null : host.FindFirst(TreeScope.TreeScope_Descendants,
+        var title = history == null ? null : host.FindFirst(TreeScope.TreeScope_Descendants,
             automation.CreatePropertyCondition(Role, "document"))?.CurrentName;
         if (!SameRegion(match) || title != documentTitle)
-        {
             session = Guid.NewGuid();
-            lastSaved = default;
-        }
         documentTitle = title;
         region = match;
         var scroll = match.GetCurrentPattern(ScrollPattern) as IUIAutomationScrollPattern;
@@ -281,39 +273,21 @@ public sealed class WindowsConversationPort : IConversationPort, IQuestionTimeli
         var frame = new Frame(session, ++sequence, fits || percent is >= 0 and < 0.01, fits || percent >= 99.99,
                               content, percent);
         Layout = Measure(host, match.CachedBoundingRectangle, frame);
-        if (!string.IsNullOrWhiteSpace(title))
+        if (history != null && !string.IsNullOrWhiteSpace(title))
         {
-            if (history != null)
-                frame = history.Enrich(frame, title, nativeCount);
-            if (!frame.HasLocalHistory && ordinary is { Ambiguous: false } && ordinary.Turns.Count == Layout.LoadedCount)
-            {
-                ordinaryTitle = title;
-                if (ordinary.CoversAll(Layout.LoadedCount, nativeCount, GetDpiForWindow(hwnd) / 96.0))
-                    frame = frame with { AtStart = true, AtEnd = true };
-                else if (ordinaryHistory != null)
-                    frame = ordinaryHistory.Enrich(frame, title, nativeCount);
-            }
+            frame = history.Enrich(frame, title, nativeCount);
+            bool ordinaryChat = !frame.HasLocalHistory && ordinary is { Ambiguous: false } &&
+                                ordinary.Turns.Count == Layout.LoadedCount;
+            if (ordinaryChat && ordinary!.CoversAll(Layout.LoadedCount, nativeCount, GetDpiForWindow(hwnd) / 96.0))
+                frame = frame with { AtStart = true, AtEnd = true };
             if (trace)
-                Console.WriteLine($"native={nativeCount} localHistory={frame.HasLocalHistory} loaded={Layout.LoadedCount} ordinary={ordinaryTitle != null}");
+                Console.WriteLine($"native={nativeCount} localHistory={frame.HasLocalHistory} loaded={Layout.LoadedCount} ordinary={ordinaryChat}");
         }
         if (restoreForTest && sequence == 1 && percent is >= 0)
             restore = (frame, percent.Value);
         if (restore is {} saved && saved.Frame.Session == session)
             restore = (frame, saved.Percent);
         return frame;
-    }
-
-    // Only keep directories assembled across multiple user-loaded ranges.
-    // A fully mounted chat can always be read directly from the current window.
-    void IDirectoryObserver.Observe(Frame frame, DirectoryView view)
-    {
-        if (view.Questions == lastSaved)
-            return;
-        lastSaved = default;
-        if (ordinaryTitle != null && ordinaryHistory != null && view.Complete && !view.HasLocalHistory &&
-            Layout != null && view.Questions.Length > Layout.LoadedCount &&
-            ordinaryHistory.TryRemember(view, frame, ordinaryTitle, nativeCount))
-            lastSaved = view.Questions;
     }
 
     private ConversationLayout Measure(IUIAutomationElement host, tagRECT viewport, Frame frame)

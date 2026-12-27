@@ -38,6 +38,38 @@ internal static class Checks
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
+    static void LiveDirectoryTests()
+    {
+        var session = Guid.NewGuid();
+        var index = new ConversationIndex(session);
+        var tail = new ChatNav.Core.Frame(session, 1, false, true,
+            [new(PartKind.User,-1), new(PartKind.Text,1,"middle"), new(PartKind.User,-1), new(PartKind.Text,2,"tail")]);
+        index.Apply(tail);
+        var partial = index.Export();
+        Require(!partial.Complete && partial.WindowStart == 0 && partial.Questions.Length == 2,
+                "ordinary timeline starts with the loaded tail");
+        var head = new ChatNav.Core.Frame(session, 2, true, false,
+            [new(PartKind.User,-1), new(PartKind.Text,1,"first"), new(PartKind.Assistant,-1),
+             new(PartKind.Heading,2,"# Literal **heading**",2), new(PartKind.User,-1), new(PartKind.Text,3,"middle")]);
+        index.Apply(head);
+        var whole = index.Export();
+        Require(whole.Complete && !whole.HasLocalHistory && whole.Questions.Length == 3 &&
+                whole.Questions[0].Headings.Single().Path.Title == "# Literal **heading**",
+                "live timeline preserves literal headings after scrolling to the start");
+        var strip = new NavigationStrip(0, 0, 24, 30)
+            { Buttons = [new(0, 0, 24, 10), new(0, 10, 24, 20), new(0, 20, 24, 30)] };
+        var layout = new ConversationLayout(session, 1, 0, 0, 900, 800, 100, 0, 2, strip);
+        var click = NativeSelection.Hit(layout, new(5, 5))!.Value;
+        Require(click.Preview(layout, partial) == null &&
+                click.Preview(layout with { Sequence = 2 }, whole)?.Prompt == "first",
+                "native preview becomes available after live overlap proves the first turn");
+        var revisit = new ConversationIndex(Guid.NewGuid());
+        revisit.Apply(tail with { Session = revisit.Session });
+        Require(!revisit.Export().Complete && revisit.Export().Questions.Length == 2 &&
+                click.Preview(layout with { Session = revisit.Session }, revisit.Export()) == null,
+                "revisiting the same tail cannot reuse an earlier preview");
+    }
+
     static void LayoutTests()
     {
         var single = new OrdinaryLayout { Container = new(0, 2200) };
@@ -62,33 +94,6 @@ internal static class Checks
         areaCheck.Turns[1] = new(-1968,1000);
         areaCheck.StartSeparator = null;
         Require(!areaCheck.CoversAll(2, null, 1), "require explicit leading marker");
-        var store = new ChatHistory();
-        string notification = "";
-        using var status = ChatNav.Desktop.Program.HistoryStatusItem(store, text => notification = text);
-        status.PerformClick();
-        Require(status.Text == "查看普通对话目录数量" && notification.Contains("0 个普通对话目录") &&
-                notification.Contains("当前窗口"), "tray describes passive reading");
-        var session = Guid.NewGuid();
-        var index = new ConversationIndex(session);
-        var tail = new ChatNav.Core.Frame(session, 1, false, true,
-            [new(PartKind.User,-1), new(PartKind.Text,1,"middle"), new(PartKind.User,-1), new(PartKind.Text,2,"tail")]);
-        index.Apply(tail);
-        Require(!store.TryRemember(index.Export(), tail, "test", 3), "no snapshot until both edges are known");
-        var head = new ChatNav.Core.Frame(session, 2, true, false,
-            [new(PartKind.User,-1), new(PartKind.Text,1,"first"), new(PartKind.Assistant,-1),
-             new(PartKind.Heading,2,"# Literal **heading**",2), new(PartKind.User,-1), new(PartKind.Text,3,"middle")]);
-        index.Apply(head);
-        Require(store.TryRemember(index.Export(), head, "test", 3), "cache contiguous ranges of one visit");
-        status.PerformClick();
-        Require(notification.Contains("1 个普通对话目录"), "tray reads the current cache");
-        var actual = new ConversationIndex(Guid.NewGuid());
-        actual.Apply(store.Enrich(tail with { Session = actual.Session }, "test", 3));
-        Require(actual.Export().Questions.Length == 3 &&
-                actual.Export().Questions[0].Headings.Single().Path.Title == "# Literal **heading**",
-                "returning to a conversation preserves rendered titles");
-        store.Clear();
-        status.PerformClick();
-        Require(notification.Contains("0 个普通对话目录"), "tray reflects cleared cache");
         var observed = new ConversationLayout(Guid.Empty, 1, 261, 82, 1267, 1392, 396, 0, 4, new(277, 682, 313, 792));
         foreach (int count in new[] { 0, 1, 2, 4, 17 })
         {
@@ -336,7 +341,7 @@ internal static class Checks
     static async Task NativeLive(bool far)
     {
         NavigatorView.SetTheme(false);
-        using var controller = new OverlayController(new ChatHistory());
+        using var controller = new OverlayController();
         var host = Native.GetForegroundWindow();
         var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         int opened = 0, steps = 0;
@@ -392,7 +397,7 @@ internal static class Checks
     static async Task Live(bool passive, bool simulate)
     {
         NavigatorView.SetTheme(false);
-        using var controller = new OverlayController(new ChatHistory(), restoreForTest: !passive);
+        using var controller = new OverlayController(restoreForTest: !passive);
         controller.SetNative(passive);
         var ui = controller.UI;
         var host = Native.GetForegroundWindow();
@@ -541,6 +546,7 @@ internal static class Checks
                 else
                 {
                     LayoutTests();
+                    LiveDirectoryTests();
                     NativeCases();
                     string folder = args.FirstOrDefault() ?? "artifacts";
                     Render(false, folder);

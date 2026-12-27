@@ -6,36 +6,21 @@ internal static partial class Program
 {
     static void IndexReuseTests()
     {
-        Check("unchanged local directory reuses all rows while remapping live slots", () =>
+        Check("ordinary live index keeps row identities when the window moves and remaps slots", () =>
         {
-            var copy = new ConversationIndex(Guid.NewGuid());
-            var observed = Range(1, true, true, "A", "B") with { Session = copy.Session };
-            copy.Apply(observed);
-            var first = Range(1, true, false, "A");
-            var cache = new ChatHistory();
-            Expect(cache.TryRemember(copy.Export(), observed, "demo", 2), "save observed directory");
-            var replaced = cache.Enrich(first, "demo", 2) with { Parts = Full(1, U(), T(17, "other")).Parts };
-            var unrelated = new ConversationIndex(Session);
-            unrelated.Apply(replaced);
-            Expect(!replaced.HasLocalHistory && replaced.IndexedCount == null &&
-                   unrelated.Export().Questions.Single().Prompt == "other", "changed parts cannot inherit a match");
             var index = new ConversationIndex(Session);
-            index.Apply(cache.Enrich(first, "demo", 2));
+            index.Apply(Range(1, true, false, "A", "B"));
+            index.Apply(Range(2, false, true, "B", "C"));
             var before = index.Export();
-            var second = Page(2, false, true, U(), T(21, "B"), A(), H(22, 2, "Same"));
-            index.Apply(cache.Enrich(second, "demo", 2));
+            var second = Page(3, true, false, U(), T(21, "A"), A(), H(22, 2, "Same"));
+            index.Apply(second);
             var after = index.Export();
-            Expect(after.IsChatSnapshot && before.Questions == after.Questions &&
-                   before.WindowStart == 0 && after.WindowStart == 1 && after.Sequence == 2, "window metadata");
-            var q = before.Questions[1];
-            Expect(index.Find(before.Questions[0].Target).State == Lookup.Earlier &&
+            Expect(before.Complete && !before.HasLocalHistory && before.Questions == after.Questions &&
+                   before.WindowStart == 1 && after.WindowStart == 0 && after.Sequence == 3, "live offsets");
+            var q = before.Questions[0];
+            Expect(index.Find(before.Questions[2].Target).State == Lookup.Later &&
                    index.Find(q.Target).Slot == 21 && index.Find(q.Answer!).Slot == 22 &&
                    index.Find(q.Headings[0].Target).Slot == 22, "latest slots");
-            cache.Clear();
-            Expect(cache.TryRemember(copy.Export(), observed, "demo", 2), "save observed directory");
-            index.Apply(cache.Enrich(first with { Sequence = 3 }, "demo", 2));
-            Expect(index.Export().Questions != after.Questions && index.Find(q.Target).State == Lookup.Stale,
-                   "new local thread with the same length");
         });
         Check("answer arrival, repeated headings and streamed descendants invalidate only changed exports", () =>
         {

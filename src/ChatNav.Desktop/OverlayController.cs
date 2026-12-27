@@ -34,11 +34,11 @@ internal sealed class ConversationSwitch
 internal sealed class OverlayController : IDisposable
 {
     // A late port creation belongs only to the worker that requested it.
-    sealed class ReaderConnection(IntPtr window, bool restore, ChatHistory history)
+    sealed class ReaderConnection(IntPtr window, bool restore)
     {
         internal WindowsConversationPort? Port { get; private set; }
         internal IConversationPort Open() => Port = new WindowsConversationPort(targetWindow: window,
-            restoreForTest: restore, localHistory: true, ordinaryHistory: history);
+            restoreForTest: restore, localHistory: true);
     }
 
     readonly ConversationSwitch switching = new();
@@ -77,10 +77,8 @@ internal sealed class OverlayController : IDisposable
     internal ConversationLayout? Region => layout;
 
     readonly bool restoreForTest;
-    readonly ChatHistory history;
-    public OverlayController(ChatHistory history, bool restoreForTest = false)
+    public OverlayController(bool restoreForTest = false)
     {
-        this.history = history;
         this.restoreForTest = restoreForTest;
         ui.Select += Select;
         ui.Dismiss += Dismiss;
@@ -189,7 +187,7 @@ internal sealed class OverlayController : IDisposable
             Suspend();
             DetachReader();
             host = fg;
-            reader = new ReaderConnection(fg, restoreForTest, history);
+            reader = new ReaderConnection(fg, restoreForTest);
             worker = new NavigationWorker(reader.Open);
         }
         if (!Native.GetWindowRect(host, out var window))
@@ -388,7 +386,7 @@ internal sealed class OverlayController : IDisposable
             var label = selected.Number.HasValue
                             ? $"第 {selected.Number} 条提问"
                             : $"已加载 · {view.Questions.IndexOf(selected)+1}   /   {view.Questions.Length}";
-            ui.ShowQuestion(selected, view.IsChatSnapshot ? label + " · 历史快照" : label, preview != null);
+            ui.ShowQuestion(selected, label, preview != null);
         }
         double scale = Math.Max(1, Native.GetDpiForWindow(host) / 96.0);
         if (Reusing)

@@ -77,7 +77,7 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
             if (unsupportedBranch)
                 return frame;
             trace?.Invoke($"stored={history.Length}");
-            return Match(frame, nativeCount, thread, history, aliases);
+            return Match(frame, nativeCount);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or
                                    InvalidOperationException or KeyNotFoundException or FormatException or RegexMatchTimeoutException)
@@ -89,47 +89,46 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
         }
     }
 
-    internal static Frame Match(Frame frame, int? nativeCount, Guid thread, ImmutableArray<Message> history,
-                                Dictionary<string, string[]> aliases, bool ordinary = false)
+    private Frame Match(Frame frame, int? nativeCount)
     {
-            var visible = Parser.Read(frame.Parts);
-            // The host can prepend more buttons after a long jump. A shorter strip
-            // is usable for live Codex only with several independent prompt anchors.
-            bool shorter = nativeCount.HasValue && nativeCount.Value < history.Length;
-            if (visible.Count == 0 || history.Length < visible.Count || nativeCount > history.Length ||
-                (shorter && (ordinary || visible.Count < 2 || visible.Count > nativeCount ||
-                             visible.Select(v => v.Prompt).Distinct().Take(2).Count() < 2)))
-                return frame;
-            // The title alone never authorizes displaying a local transcript.
-            int match = -1;
-            var prompts = new (string Full, string Clean)[visible.Count];
+        var visible = Parser.Read(frame.Parts);
+        // The host can prepend more buttons after a long jump. A shorter strip
+        // is usable for live Codex only with several independent prompt anchors.
+        bool shorter = nativeCount.HasValue && nativeCount.Value < history.Length;
+        if (visible.Count == 0 || history.Length < visible.Count || nativeCount > history.Length ||
+            (shorter && (visible.Count < 2 || visible.Count > nativeCount ||
+                         visible.Select(v => v.Prompt).Distinct().Take(2).Count() < 2)))
+            return frame;
+        // The title alone never authorizes displaying a local transcript.
+        int match = -1;
+        var prompts = new (string Full, string Clean)[visible.Count];
+        for (int j = 0; j < visible.Count; j++)
+        {
+            string prompt = visible[j].Prompt, full = Normalize(prompt);
+            var clean = TimeLabel.Replace(prompt, "");
+            prompts[j] = (full, clean == prompt ? full : Normalize(clean));
+        }
+        int last = history.Length - visible.Count;
+        for (int i = frame.AtEnd ? last : 0; i <= (frame.AtStart ? 0 : last); i++)
+        {
+            bool equal = true;
             for (int j = 0; j < visible.Count; j++)
             {
-                string prompt = visible[j].Prompt, full = Normalize(prompt);
-                var clean = TimeLabel.Replace(prompt, "");
-                prompts[j] = (full, clean == prompt ? full : Normalize(clean));
-            }
-            int last = history.Length - visible.Count;
-            for (int i = frame.AtEnd ? last : 0; i <= (frame.AtStart ? 0 : last); i++)
-            {
-                bool equal = true;
-                for (int j = 0; j < visible.Count; j++)
+                var variants = aliases[history[i + j].MessageId!];
+                var (full, clean) = prompts[j];
+                if (!MatchesPrompt(variants, full, clean))
                 {
-                    var variants = aliases[history[i + j].MessageId!];
-                    var (full, clean) = prompts[j];
-                    if (!MatchesPrompt(variants, full, clean))
-                    {
-                        equal = false;
-                        break;
-                    }
+                    equal = false;
+                    break;
                 }
-                if (!equal)
-                    continue;
-                if (match >= 0)
-                    return frame;
-                match = i;
             }
-            return match < 0 ? frame : frame with { Local = new(thread, history, match, ordinary, frame.Parts, visible) };
+            if (!equal)
+                continue;
+            if (match >= 0)
+                return frame;
+            match = i;
+        }
+        return match < 0 ? frame : frame with { Local = new(thread, history, match, frame.Parts, visible) };
     }
 
     private static bool MatchesPrompt(string[] variants, string full, string clean)
@@ -140,7 +139,7 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
         return false;
     }
 
-    internal static string Normalize(string value)
+    private static string Normalize(string value)
     {
         static bool Keep(char c) => !char.IsWhiteSpace(c) && c != '\u200b';
         int length = 0;

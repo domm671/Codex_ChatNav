@@ -88,5 +88,38 @@ internal static partial class Program
             Expect(rows.Length == 4 && rows[1].Headings.Length == 2 && rows[2].Headings.Single().Path.Title == "Last",
                    "completed prompt prefix retained");
         });
+        Check("Codex reuses unchanged rows, remaps live slots and invalidates another thread's targets", () =>
+        {
+            var other = Guid.NewGuid();
+            File.AppendAllText(Path.Combine(home.Path, "session_index.jsonl"),
+                JsonSerializer.Serialize(new { id = other, thread_name = "other" }) + "\n");
+            var data = Line("u1", "A") + Line("a1", "## Same", true) +
+                       Line("u2", "B") + Line("a2", "## Same", true);
+            File.WriteAllText(file, data);
+            File.WriteAllText(Path.Combine(home.Path, "sessions", $"rollout-2026-{other}.jsonl"), data);
+            var reader = new CodexHistory(home.Path);
+            var first = reader.Enrich(Range(1, true, false, "A"), "fixture", 2);
+            var replaced = first with { Parts = Full(1, U(), T(17, "other")).Parts };
+            var unrelated = new ConversationIndex(Session);
+            unrelated.Apply(replaced);
+            Expect(!replaced.HasLocalHistory && replaced.IndexedCount == null &&
+                   unrelated.Export().Questions.Single().Prompt == "other", "changed parts cannot inherit a match");
+
+            var index = new ConversationIndex(Session);
+            index.Apply(first);
+            var before = index.Export();
+            var second = Page(2, false, true, U(), T(21, "B"), A(), H(22, 2, "Same"));
+            index.Apply(reader.Enrich(second, "fixture", 2));
+            var after = index.Export();
+            Expect(after.HasLocalHistory && before.Questions == after.Questions &&
+                   before.WindowStart == 0 && after.WindowStart == 1 && after.Sequence == 2, "window metadata");
+            var q = before.Questions[1];
+            Expect(index.Find(before.Questions[0].Target).State == Lookup.Earlier &&
+                   index.Find(q.Target).Slot == 21 && index.Find(q.Answer!).Slot == 22 &&
+                   index.Find(q.Headings[0].Target).Slot == 22, "latest slots");
+            index.Apply(reader.Enrich(Range(3, true, false, "A"), "other", 2));
+            Expect(index.Export().HasLocalHistory && index.Export().Questions != after.Questions &&
+                   index.Find(q.Target).State == Lookup.Stale, "new local thread with the same length");
+        });
     }
 }

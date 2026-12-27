@@ -31,12 +31,6 @@ public interface IConversationPort : IDisposable
     bool Move(Frame frame, ActionKind action, int slot);
 }
 
-// Called on the reader thread after a passive capture has been validated and merged.
-public interface IDirectoryObserver
-{
-    void Observe(Frame frame, DirectoryView view);
-}
-
 public interface IQuestionTimeline
 {
     bool SelectQuestion(Frame frame, int index);
@@ -236,12 +230,7 @@ public sealed class NavigationWorker : IDisposable
                                              _ => Outcome.Stale });
 
             if (request.Op == Operation.Refresh)
-            {
-                var view = index.Export();
-                if (port is IDirectoryObserver observer)
-                    observer.Observe(frame, view);
-                return new(Outcome.Updated, view, steps);
-            }
+                return Finish(Outcome.Updated);
             if (request.Op is Operation.Expand or Operation.ExpandAll)
                 return Finish(index.Expand(request.Target!, request.Expanded, request.Op == Operation.ExpandAll)
                               ? Outcome.Updated : Outcome.Stale);

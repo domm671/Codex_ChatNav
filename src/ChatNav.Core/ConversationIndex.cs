@@ -97,7 +97,6 @@ public sealed class ConversationIndex(Guid session)
     private List<Row> rows = new();
     private ImmutableArray<Question> questions = [];
     private Guid? localThread;
-    private bool ordinary;
     private int first, last;
     private bool startKnown, endKnown, uncertain;
     private long sequence = -1;
@@ -130,7 +129,7 @@ public sealed class ConversationIndex(Guid session)
             questions = items.MoveToImmutable();
         }
         return new(session, sequence, StartKnown, EndKnown, questions)
-            { WindowStart = first, HasLocalHistory = localThread.HasValue, IsChatSnapshot = ordinary };
+            { WindowStart = first, HasLocalHistory = localThread.HasValue };
     }
 
     public bool Expand(Target heading, bool expanded, bool all = false)
@@ -232,7 +231,6 @@ public sealed class ConversationIndex(Guid session)
         }
         SetRows(next);
         localThread = local.Thread;
-        ordinary = local.Ordinary;
         startKnown = endKnown = true;
         uncertain = false;
         return Merge.Applied;
@@ -252,7 +250,6 @@ public sealed class ConversationIndex(Guid session)
         if (localThread.HasValue)
         {
             localThread = null;
-            ordinary = false;
             rows.Clear();
             questions = [];
             startKnown = endKnown = false;

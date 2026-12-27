@@ -25,7 +25,7 @@ public sealed record Frame(Guid Session, long Sequence, bool AtStart, bool AtEnd
     public int? IndexedCount => VerifiedLocal?.Messages.Length;
 }
 
-internal sealed record LocalWindow(Guid Thread, ImmutableArray<Message> Messages, int Offset, bool Ordinary,
+internal sealed record LocalWindow(Guid Thread, ImmutableArray<Message> Messages, int Offset,
                                    ImmutableArray<Part> Captured, IReadOnlyList<Message> Visible);
 
 public sealed record HeadingPath(HeadingPath? Parent, int Level, string Title, int Occurrence)
@@ -64,7 +64,6 @@ public sealed record DirectoryView(Guid Session, long Sequence, bool StartKnown,
 {
     public int WindowStart { get; init; }
     public bool HasLocalHistory { get; init; }
-    public bool IsChatSnapshot { get; init; }
     public bool Complete => StartKnown && EndKnown;
 }
 
