@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using ChatNav.Core;
 
 internal static class ChatHistoryBudgetTests
@@ -7,14 +6,18 @@ internal static class ChatHistoryBudgetTests
     private static Frame Page(string prompt = "Q") => new(Guid.NewGuid(), 1, true, true,
         [new(PartKind.User, -1), new(PartKind.Text, 0, prompt)]);
 
-    private static void Add(ChatHistory cache, string title, string heading = "H", string prompt = "Q")
+    private static bool TryAdd(ChatHistory cache, string title, string heading = "H", string prompt = "Q")
     {
         var frame = Page(prompt);
-        var replica = new ConversationIndex(frame.Session);
-        replica.Apply(frame with { Parts = frame.Parts.Add(new(PartKind.Assistant, -1))
-            .Add(new(PartKind.Heading, 1, heading, 1)) });
-        cache.AcceptReplica(replica.Export(), Page(prompt), title, 1);
+        var index = new ConversationIndex(frame.Session);
+        frame = frame with { Parts = frame.Parts.Add(new(PartKind.Assistant, -1))
+            .Add(new(PartKind.Heading, 1, heading, 1)) };
+        index.Apply(frame);
+        return cache.TryRemember(index.Export(), frame, title, 1);
     }
+
+    private static void Add(ChatHistory cache, string title, string heading = "H", string prompt = "Q") =>
+        Require(TryAdd(cache, title, heading, prompt));
 
     private static bool Hit(ChatHistory cache, string title, string prompt = "Q") =>
         cache.Enrich(Page(prompt), title, 1).HasLocalHistory;
@@ -22,13 +25,6 @@ internal static class ChatHistoryBudgetTests
     private static void Require(bool ok)
     {
         if (!ok) throw new Exception("Unexpected ordinary cache contents");
-    }
-
-    private static void Reject(Action attempt)
-    {
-        try { attempt(); }
-        catch (InvalidDataException) { return; }
-        throw new Exception("Oversized directory reported success");
     }
 
     internal static void Run(Action<string, Action> check)
@@ -86,15 +82,15 @@ internal static class ChatHistoryBudgetTests
             var cache = new ChatHistory(5, 200);
             Add(cache, "A");
             Add(cache, "B");
-            Reject(() => Add(cache, "C", prompt: new string('q', 300)));
+            Require(!TryAdd(cache, "C", prompt: new string('q', 300)));
             Require(cache.CountChats == 2 && Hit(cache, "A") && Hit(cache, "B"));
-            Reject(() => Add(cache, "ChatGPT - A", new string('h', 130)));
+            Require(!TryAdd(cache, "ChatGPT - A", new string('h', 130)));
             Require(cache.CountChats == 1 && Hit(cache, "B") && !Hit(cache, "ChatGPT - A"));
-            Reject(() => Add(cache, "B", new string('h', 300)));
+            Require(!TryAdd(cache, "B", new string('h', 300)));
             Require(cache.CountChats == 0 && !Hit(cache, "B"));
             var single = new ChatHistory(1, 1000);
             Add(single, "A");
-            Reject(() => Add(single, "A"));
+            Require(!TryAdd(single, "A"));
             Require(single.CountChats == 0 && !Hit(single, "A"));
         });
     }

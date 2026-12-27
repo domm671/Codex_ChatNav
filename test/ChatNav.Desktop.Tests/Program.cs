@@ -42,139 +42,53 @@ internal static class Checks
     {
         var single = new OrdinaryLayout { Container = new(0, 2200) };
         single.Turns.Add(new(64, 900));
-        Require(!single.NeedsReplica(1, null, 1, false, true) &&
-                !single.NeedsReplica(1, null, 1, false, false) &&
-                !single.NeedsReplica(1, null, 1, true, false),
-                "single streaming answer without a start separator never requests a copy for trailing space");
+        Require(!single.CoversAll(1, null, 1), "streaming answer with unverified boundaries stays partial");
         single.Container = new(-5000, 900);
-        Require(single.NeedsReplica(1, null, 1, false, true) &&
-                !single.NeedsReplica(1, null, 1, true, false),
-                "a single mounted tail can still load earlier turns when a large prefix is missing");
-        Require(!single.NeedsReplica(1, 1, 1, false, true) &&
-                single.NeedsReplica(1, 5, 1, false, true), "official turn count disambiguates a single mounted row");
-        single.Container = new(-160, 900);
-        Require(!single.NeedsReplica(1, null, 2, false, true), "header allowance scales with DPI");
+        Require(single.Boundaries(1, 1) is (false, true), "one mounted tail only proves the end");
         var areaCheck = new OrdinaryLayout { Container = new(-9000, 1000), StartSeparator = new(-9000, -8948) };
         areaCheck.Turns.AddRange([new(-8948,-2000),new(-1968,1000)]);
         Require(areaCheck.CoversAll(2, null, 1), "offscreen continuous ordinary conversation");
         Require(!areaCheck.CoversAll(2, 3, 1) && !areaCheck.CoversAll(1, null, 1), "reject count mismatch");
         areaCheck.Container = new(-13000, 1000);
-        Require(areaCheck.Boundaries(2, 1) is (false, true), "secondary window at tail");
+        Require(areaCheck.Boundaries(2, 1) is (false, true), "loaded range at tail");
         Require(!areaCheck.CoversAll(2, null, 1), "reject virtualized prefix");
         areaCheck.Container = new(-9000, 1700);
-        Require(areaCheck.Boundaries(2, 1) is (true, false), "secondary window at head");
-        Require(areaCheck.NeedsReplica(2, null, 1, true, false), "large virtualized suffix still requests history");
+        Require(areaCheck.Boundaries(2, 1) is (true, false), "loaded range at head");
         Require(!areaCheck.CoversAll(2, null, 1), "reject virtualized suffix");
         areaCheck.Container = new(-9000, 1000);
         areaCheck.Turns[1] = new(-800,1000);
-        Require(areaCheck.Boundaries(2, 1) == null, "secondary window refuses discontinuity");
-        Require(!areaCheck.NeedsReplica(2, null, 1, false, false), "unstable layout does not launch a window");
+        Require(areaCheck.Boundaries(2, 1) == null, "discontinuous range lacks verified boundaries");
         Require(!areaCheck.CoversAll(2, null, 1), "reject missing middle");
         areaCheck.Turns[1] = new(-1968,1000);
         areaCheck.StartSeparator = null;
         Require(!areaCheck.CoversAll(2, null, 1), "require explicit leading marker");
-        var queue = new HistoryQueue();
-        var store = queue.History;
+        var store = new ChatHistory();
         string notification = "";
-        using var status = ChatNav.Desktop.Program.HistoryStatusItem(queue, text => notification = text);
+        using var status = ChatNav.Desktop.Program.HistoryStatusItem(store, text => notification = text);
         status.PerformClick();
-        Require(status.Text == "查看普通对话目录数量" && notification == "内存中有 0 个普通对话目录。常驻读取器待命",
-                "tray reads initial state directly");
-        var page = new ChatNav.Core.Frame(Guid.NewGuid(), 1, false, true,
-            [new(PartKind.User,-1), new(PartKind.Text,1,"tail")]);
-        var request = new HistoryRequest(page, "test", null);
-        queue.Observe(request);
-        queue.Observe(request with { Frame = page with { Sequence = 2 } });
-        Require(queue.Pending() == null, "no reader for an unknown window");
-        var source = request with { Owner = (IntPtr)123 };
-        var guard = new HistoryQueue();
-        void ObserveTwice(string title, string instance)
-        {
-            var f = page with { Session = Guid.NewGuid(),
-                Parts = page.Parts.SetItem(0, page.Parts[0] with { Instance = instance }) };
-            guard.Observe(source with { Title = title, Frame = f });
-            guard.Observe(source with { Title = title, Frame = f with { Sequence = 2 } });
-        }
-        ObserveTwice("New chat", "prompt");
-        var firstTicket = guard.Pending()!.Value.Ticket;
-        Require(guard.TryStart(firstTicket) && !guard.TryStart(firstTicket) &&
-                guard.Pending()?.Ticket == firstTicket, "one launch per ticket without invalidating the active reader");
-        guard.Observe(null);
-        ObserveTwice("New chat", "rebuilt");
-        Require(guard.Pending() == null, "focus loss and rebuilt controls cannot reopen a copy");
-        ObserveTwice("Generated title", "prompt");
-        Require(guard.Pending() == null, "automatic title change with the same prompt cannot reopen a copy");
-        ObserveTwice("Another title", "another instance");
-        Require(guard.Pending() == null, "simultaneous title and UIA replacement cannot immediately open another copy");
-        guard.ResetVisit();
-        ObserveTwice("New chat", "prompt");
-        Require(guard.TryStart(guard.Pending()!.Value.Ticket), "explicit sidebar revisit allows another attempt");
-        guard.Enabled = false;
-        guard.Enabled = true;
-        ObserveTwice("New chat", "prompt");
-        Require(guard.TryStart(guard.Pending()!.Value.Ticket), "explicit auto-completion toggle resets the guard");
-        queue.Observe(source);
-        Require(queue.Pending() == null, "resident waits for a second frame");
-        queue.Observe(source with { Frame = page with { Sequence = 2 } });
-        status.PerformClick();
-        Require(notification.Contains("等待补全历史") && queue.Pending() != null, "tray query leaves pending work intact");
-        var pending = queue.Pending()!.Value;
-        var replica = new ConversationIndex(Guid.NewGuid());
-        var session = replica.Export().Session;
-        replica.Apply(new(session, 1, true, true,
+        Require(status.Text == "查看普通对话目录数量" && notification.Contains("0 个普通对话目录") &&
+                notification.Contains("当前窗口"), "tray describes passive reading");
+        var session = Guid.NewGuid();
+        var index = new ConversationIndex(session);
+        var tail = new ChatNav.Core.Frame(session, 1, false, true,
+            [new(PartKind.User,-1), new(PartKind.Text,1,"middle"), new(PartKind.User,-1), new(PartKind.Text,2,"tail")]);
+        index.Apply(tail);
+        Require(!store.TryRemember(index.Export(), tail, "test", 3), "no snapshot until both edges are known");
+        var head = new ChatNav.Core.Frame(session, 2, true, false,
             [new(PartKind.User,-1), new(PartKind.Text,1,"first"), new(PartKind.Assistant,-1),
-             new(PartKind.Heading,2,"# Literal **heading**",2), new(PartKind.User,-1), new(PartKind.Text,3,"tail")]));
-        var directory = replica.Export();
-        int publications = 0;
-        queue.ReplicaCommitted += (owner, primary) =>
-        {
-            publications++;
-            Require(owner == (IntPtr)124 && primary == page.Session, "completion identifies the primary window and session");
-            var published = Task.Run(() => queue.Pending() == null && store.CountChats == 1);
-            Require(published.Wait(TimeSpan.FromSeconds(2)) && published.Result,
-                    "notification runs after publishing and releasing the queue lock");
-        };
-        bool RejectReplica(Guid ticket, DirectoryView view, string title = "test")
-        {
-            try { queue.CommitReplica(ticket, title, view); return false; }
-            catch (InvalidDataException) { return true; }
-        }
-        Require(RejectReplica(pending.Ticket, directory with { EndKnown = false }) &&
-                RejectReplica(pending.Ticket, directory with { Session = page.Session }) &&
-                RejectReplica(pending.Ticket, directory, "wrong"), "reject wrong secondary identity or partial result");
-        Require(RejectReplica(pending.Ticket, directory with { Questions = [directory.Questions[0]] }) &&
-                store.CountChats == 0, "reject replica with wrong live anchors");
-        queue.Observe(null);
-        queue.Observe(source);
-        queue.Observe(source with { Frame = page with { Sequence = 2 } });
-        Require(RejectReplica(pending.Ticket, directory), "returning to A invalidates old replica");
-        pending = queue.Pending()!.Value;
-        source = source with { Owner = (IntPtr)124 };
-        queue.Observe(source);
-        queue.Observe(source with { Frame = page with { Sequence = 2 } });
-        Require(RejectReplica(pending.Ticket, directory) && store.CountChats == 0, "owner switch invalidates reader");
-        var issued = queue.Pending()!.Value.Ticket;
-        queue.CommitReplica(issued, "test", directory);
+             new(PartKind.Heading,2,"# Literal **heading**",2), new(PartKind.User,-1), new(PartKind.Text,3,"middle")]);
+        index.Apply(head);
+        Require(store.TryRemember(index.Export(), head, "test", 3), "cache contiguous ranges of one visit");
         status.PerformClick();
-        Require(notification == "内存中有 1 个普通对话目录。常驻读取器上次补全 2 轮、1 个标题",
-                "tray reads current directory and successful completion");
-        var actual = new ConversationIndex(page.Session);
-        actual.Apply(store.Enrich(page, "test", null));
-        Require(queue.Pending() == null && actual.Export().Questions.Length == 2 &&
-                actual.Export().Questions[0].Headings.Single().Path.Title == "# Literal **heading**" &&
-                RejectReplica(issued, directory), "resident commits rendered titles exactly once");
-        queue.Observe(source);
-        queue.Observe(source with { Frame = page with { Sequence = 2 } });
-        issued = queue.Pending()!.Value.Ticket;
-        queue.Enabled = false;
-        Require(queue.Pending() == null && RejectReplica(issued, directory), "disabling cancels resident work");
-        Require(publications == 1, "only successful commits wake the controller");
+        Require(notification.Contains("1 个普通对话目录"), "tray reads the current cache");
+        var actual = new ConversationIndex(Guid.NewGuid());
+        actual.Apply(store.Enrich(tail with { Session = actual.Session }, "test", 3));
+        Require(actual.Export().Questions.Length == 3 &&
+                actual.Export().Questions[0].Headings.Single().Path.Title == "# Literal **heading**",
+                "returning to a conversation preserves rendered titles");
+        store.Clear();
         status.PerformClick();
-        Require(notification.Contains("自动补全已关闭") && store.CountChats == 1, "tray reads disabled state");
-        queue.Enabled = true;
-        queue.Clear();
-        status.PerformClick();
-        Require(notification == "内存中有 0 个普通对话目录。常驻读取器待命", "tray reflects cleared cache");
+        Require(notification.Contains("0 个普通对话目录"), "tray reflects cleared cache");
         var observed = new ConversationLayout(Guid.Empty, 1, 261, 82, 1267, 1392, 396, 0, 4, new(277, 682, 313, 792));
         foreach (int count in new[] { 0, 1, 2, 4, 17 })
         {
@@ -422,7 +336,7 @@ internal static class Checks
     static async Task NativeLive(bool far)
     {
         NavigatorView.SetTheme(false);
-        using var controller = new OverlayController(new HistoryQueue());
+        using var controller = new OverlayController(new ChatHistory());
         var host = Native.GetForegroundWindow();
         var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         int opened = 0, steps = 0;
@@ -478,7 +392,7 @@ internal static class Checks
     static async Task Live(bool passive, bool simulate)
     {
         NavigatorView.SetTheme(false);
-        using var controller = new OverlayController(new HistoryQueue(), restoreForTest: !passive);
+        using var controller = new OverlayController(new ChatHistory(), restoreForTest: !passive);
         controller.SetNative(passive);
         var ui = controller.UI;
         var host = Native.GetForegroundWindow();

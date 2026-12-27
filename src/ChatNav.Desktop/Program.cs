@@ -2,7 +2,7 @@
 using System.Drawing;
 using System.Threading;
 using System.Windows;
-using ChatNav.Windows;
+using ChatNav.Core;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
@@ -10,10 +10,10 @@ namespace ChatNav.Desktop;
 
 internal static class Program
 {
-    internal static Forms.ToolStripMenuItem HistoryStatusItem(HistoryQueue queue, Action<string> notify)
+    internal static Forms.ToolStripMenuItem HistoryStatusItem(ChatHistory history, Action<string> notify)
     {
         var item = new Forms.ToolStripMenuItem("查看普通对话目录数量");
-        item.Click += (_, _) => notify($"内存中有 {queue.History.CountChats} 个普通对话目录。{queue.Status}");
+        item.Click += (_, _) => notify($"内存中有 {history.CountChats} 个普通对话目录。仅使用当前窗口已加载的内容。");
         return item;
     }
 
@@ -29,9 +29,8 @@ internal static class Program
                                                       "AppsUseLightTheme", 1) is 0;
         bool dark = SystemDark();
         NavigatorView.SetTheme(dark);
-        var queue = new HistoryQueue();
-        var controller = new OverlayController(queue);
-        using var resident = new ResidentHistory(queue);
+        var history = new ChatHistory();
+        var controller = new OverlayController(history);
         using var icon = MakeIcon();
         using var tray = new Forms.NotifyIcon { Icon = icon, Text = "ChatNav · 对话导航", Visible = true };
         using var menu = new Forms.ContextMenuStrip();
@@ -42,11 +41,8 @@ internal static class Program
         var follow = new Forms.ToolStripMenuItem("跟随系统主题") { Checked = true, CheckOnClick = true };
         menu.Items.Add(follow);
         var theme = menu.Items.Add(dark ? "切换浅色" : "切换深色");
-        var auto = new Forms.ToolStripMenuItem("自动补全普通对话（临时副窗口）") { Checked = true, CheckOnClick = true };
-        menu.Items.Add(auto);
-        auto.Click += (_, _) => queue.Enabled = auto.Checked;
         var clear = menu.Items.Add("清空普通对话目录");
-        menu.Items.Add(HistoryStatusItem(queue, Notify));
+        menu.Items.Add(HistoryStatusItem(history, Notify));
         var quit = menu.Items.Add("退出 ChatNav");
         void Watch() => controller.Report += message =>
             tray.ShowBalloonTip(1800, "ChatNav", message, Forms.ToolTipIcon.Info);
@@ -54,7 +50,7 @@ internal static class Program
         void Notify(string text) => tray.ShowBalloonTip(3500, "ChatNav", text, Forms.ToolTipIcon.Info);
         clear.Click += (_, _) =>
         {
-            queue.Clear();
+            history.Clear();
             Notify("已清空内存中的普通对话目录");
         };
         void Toggle()
@@ -73,7 +69,7 @@ internal static class Program
             dark = next;
             theme.Text = dark ? "切换浅色" : "切换深色";
             NavigatorView.SetTheme(dark);
-            controller = new OverlayController(queue);
+            controller = new OverlayController(history);
             if (!native.Checked)
                 controller.SetNative(false);
             Watch();

@@ -9,10 +9,11 @@ internal static partial class Program
         Check("unchanged local directory reuses all rows while remapping live slots", () =>
         {
             var copy = new ConversationIndex(Guid.NewGuid());
-            copy.Apply(Range(1, true, true, "A", "B") with { Session = copy.Session });
+            var observed = Range(1, true, true, "A", "B") with { Session = copy.Session };
+            copy.Apply(observed);
             var first = Range(1, true, false, "A");
             var cache = new ChatHistory();
-            cache.AcceptReplica(copy.Export(), first, "demo", 2);
+            Expect(cache.TryRemember(copy.Export(), observed, "demo", 2), "save observed directory");
             var replaced = cache.Enrich(first, "demo", 2) with { Parts = Full(1, U(), T(17, "other")).Parts };
             var unrelated = new ConversationIndex(Session);
             unrelated.Apply(replaced);
@@ -31,7 +32,7 @@ internal static partial class Program
                    index.Find(q.Target).Slot == 21 && index.Find(q.Answer!).Slot == 22 &&
                    index.Find(q.Headings[0].Target).Slot == 22, "latest slots");
             cache.Clear();
-            cache.AcceptReplica(copy.Export(), first, "demo", 2);
+            Expect(cache.TryRemember(copy.Export(), observed, "demo", 2), "save observed directory");
             index.Apply(cache.Enrich(first with { Sequence = 3 }, "demo", 2));
             Expect(index.Export().Questions != after.Questions && index.Find(q.Target).State == Lookup.Stale,
                    "new local thread with the same length");

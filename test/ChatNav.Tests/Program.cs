@@ -206,8 +206,10 @@ internal static partial class Program
                   Expect(index.Find(q.Target).State == Lookup.Uncertain, "unsafe");
               });
     }
-    sealed class Fake(Frame initial) : IConversationPort, IQuestionTimeline
+    sealed class Fake(Frame initial) : IConversationPort, IQuestionTimeline, IDirectoryObserver
     {
+        public Action<Frame, DirectoryView>? OnObserve;
+        public void Observe(Frame frame, DirectoryView view) => OnObserve?.Invoke(frame, view);
         public Frame Page = initial;
         public bool Current = true;
         public Alignment Hit = Alignment.Hidden;
@@ -534,7 +536,7 @@ internal static partial class Program
         var bottom = Range(1, false, true, "last");
         Check("ordinary snapshot supplies the whole directory without a scroll", () =>
         {
-            var cache = FromReplica();
+            var cache = FromObservedChat();
             var fake = new Fake(cache.Enrich(bottom, "demo", 3));
             using var worker = new NavigationWorker(() => fake);
             var view = worker.RefreshAsync().Result.View!;
@@ -545,30 +547,99 @@ internal static partial class Program
             fake.Page = cache.Enrich(bottom, "demo", 3);
             Expect(!worker.RefreshAsync().Result.View!.IsChatSnapshot, "cleared");
         });
-        ChatHistory FromReplica(ChatHistory? cache = null)
+        ChatHistory FromObservedChat(ChatHistory? cache = null)
         {
-            var replica = new ConversationIndex(Guid.NewGuid());
-            Expect(replica.Apply(Page(1, true, true, U(), T(1, "first"), A(), H(2, 2, "Section"),
+            var index = new ConversationIndex(Guid.NewGuid());
+            var frame = Page(1, true, true, U(), T(1, "first"), A(), H(2, 2, "Section"),
                 H(3, 3, "Child"), U(), T(4, "middle"), U(), T(5, "last"), A(), H(6, 1, "End"))
-                with { Session = replica.Session }) == Merge.Applied, "replica index");
+                with { Session = index.Session };
+            Expect(index.Apply(frame) == Merge.Applied, "observed index");
             var history = cache ?? new ChatHistory();
-            history.AcceptReplica(replica.Export(), bottom, "demo", null);
+            Expect(history.TryRemember(index.Export(), frame, "demo", null), "save directory");
             return history;
         }
-        Check("ordinary background completion never moves the main window or invokes a button", () =>
+        Check("passive refresh waits for user-loaded overlap without scrolling or selecting", () =>
         {
-            var fake = new Fake(bottom) { Select = _ => throw new Exception("unexpected activation") };
+            var cache = new ChatHistory(1, 1000);
+            var fake = new Fake(Range(1, false, true, "middle", "last"))
+            {
+                Select = _ => throw new Exception("unexpected activation"),
+                OnObserve = (frame, view) => cache.TryRemember(view, frame, "demo", 3)
+            };
             using var worker = new NavigationWorker(() => fake);
-            Expect(!worker.RefreshAsync().Result.View!.Complete, "initial partial view");
-            var cache = FromReplica();
-            fake.Page = cache.Enrich(bottom, "demo", null);
+            for (int i = 0; i < 4; i++)
+                Expect(!worker.RefreshAsync().Result.View!.Complete && cache.CountChats == 0, "partial view");
+            fake.Page = Range(0, true, false, "first", "middle");
             var view = worker.RefreshAsync().Result.View!;
-            Expect(view.Complete && view.IsChatSnapshot && view.Questions.Length == 3 &&
-                   view.Questions[0].Headings[1].Path.Title == "Child" && fake.Moves.Count == 0, "passive");
+            Expect(view.Complete && !view.IsChatSnapshot && view.Questions.Length == 3 &&
+                   cache.CountChats == 1 && !cache.Enrich(fake.Page, "demo", 3).HasLocalHistory, "live directory");
+            fake.Page = fake.Page with { Parts = fake.Page.Parts.Add(H(25, 3, "child")) };
+            var updated = worker.RefreshAsync().Result.View!;
+            Expect(updated.Questions[0].Id == view.Questions[0].Id && cache.CountChats == 1, "replace same visit");
+            fake.Page = cache.Enrich(bottom with { Session = Guid.NewGuid() }, "demo", 3);
+            var restored = worker.RefreshAsync().Result.View!;
+            Expect(restored.IsChatSnapshot && restored.WindowStart == 2 && restored.Questions.Length == 3 &&
+                   restored.Questions[1].Headings.Last().Path.Title == "child" && fake.Moves.Count == 0 &&
+                   fake.Captures == 7 && cache.CountChats == 1, "read back after switching away and returning");
+        });
+        Check("streaming, repeated prompts and chat switches keep passive navigation read-only", () =>
+        {
+            var fake = new Fake(Page(0, true, false, U(), T(0, "new")))
+            {
+                Select = _ => throw new Exception("unexpected timeline activation"),
+                OnMove = _ => throw new Exception("unexpected scroll")
+            };
+            using var worker = new NavigationWorker(() => fake);
+            DirectoryView Refresh()
+            {
+                var result = worker.RefreshAsync().Result;
+                Expect(result.Status == Outcome.Updated && result.Steps == 0, "read only");
+                return result.View!;
+            }
+            var initial = Refresh();
+            fake.Page = fake.Page with { Parts = fake.Page.Parts.Add(A()).Add(H(1, 2, "answer")) };
+            var streamed = Refresh();
+            Expect(streamed.Questions.Single().Id == initial.Questions.Single().Id &&
+                   streamed.Questions[0].Headings.Length == 1, "first answer appears in place");
+            var next = Guid.NewGuid();
+            fake.Page = Range(0, false, true, "same", "same", "last") with { Session = next };
+            Expect(Refresh().Questions.Length == 3, "new conversation");
+            fake.Page = Range(0, true, false, "first", "same", "same") with { Session = next };
+            var ambiguous = Refresh();
+            Expect(!ambiguous.Complete && ambiguous.Questions.Length == 3 &&
+                   ambiguous.Questions.All(q => q.Prompt != "last"), "never guess overlap from repeats");
+            fake.Page = bottom;
+            Expect(Refresh().Questions.Single().Prompt == "last" && fake.Captures == 5, "return to original chat");
+        });
+        Check("missing overlap, inactive windows and stale frames cannot populate ordinary history", () =>
+        {
+            var cache = new ChatHistory();
+            int seen = 0;
+            var fake = new Fake(bottom)
+            {
+                OnObserve = (frame, view) => { seen++; cache.TryRemember(view, frame, "demo", null); }
+            };
+            using var worker = new NavigationWorker(() => fake);
+            worker.RefreshAsync().Wait();
+            fake.Page = Range(0, true, false, "first");
+            Expect(!worker.RefreshAsync().Result.View!.Complete, "gap restarts from loaded range");
+            fake.Current = false;
+            fake.Page = Range(0, true, true, "first", "last");
+            Expect(worker.RefreshAsync().Result.Status == Outcome.Inactive && seen == 2, "ignore inactive page");
+            var index = new ConversationIndex(Session);
+            var frame = fake.Page with { Sequence = 1 };
+            index.Apply(frame);
+            var view = index.Export();
+            Expect(!cache.TryRemember(view, frame with { Sequence = 2 }, "demo", 2) &&
+                   !cache.TryRemember(view, frame with { Session = Guid.NewGuid() }, "demo", 2) &&
+                   !cache.TryRemember(view, frame, "demo", 3) &&
+                   !cache.TryRemember(view, frame with { Parts = bottom.Parts }, "demo", 2) &&
+                   !cache.TryRemember(view with { WindowStart = 1 }, frame, "demo", 2) &&
+                   cache.CountChats == 0 && fake.Moves.Count == 0, "reject unverified directory");
         });
         Check("ordinary offscreen heading jump pages only on explicit selection and verifies the landing", () =>
         {
-            var cache = FromReplica();
+            var cache = FromObservedChat();
             Frame Main(Frame frame) => cache.Enrich(frame, "demo", null);
             var fake = new Fake(Main(bottom)) { Hit = Alignment.Visible };
             var attempts = new List<int>();
@@ -582,14 +653,14 @@ internal static partial class Program
             Expect(result.Status == Outcome.Visible && attempts.SequenceEqual([0]) &&
                    fake.Moves.SequenceEqual([ActionKind.Earlier, ActionKind.Earlier]), "verified fallback");
         });
-        Check("ordinary replica requires unique matching live anchors and compatible button count", () =>
+        Check("ordinary history requires unique matching live anchors and compatible button count", () =>
         {
-            var cache = FromReplica();
+            var cache = FromObservedChat();
             Expect(cache.Enrich(bottom, "demo", 3).HasLocalHistory &&
                    !cache.Enrich(bottom, "other", 3).HasLocalHistory &&
                    !cache.Enrich(bottom, "demo", 4).HasLocalHistory &&
                    !cache.Enrich(Range(1, false, true, "mismatch"), "demo", 3).HasLocalHistory, "guard");
-            FromReplica(cache);
+            FromObservedChat(cache);
             Expect(!cache.Enrich(bottom, "demo", 3).HasLocalHistory, "ambiguous");
         });
     }
