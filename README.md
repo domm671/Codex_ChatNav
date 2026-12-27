@@ -15,18 +15,18 @@ Codex_ChatNav 为 Windows 版 ChatGPT 的普通对话和 Codex 对话提供两�
 
 Codex_ChatNav 是独立运行的非官方托盘程序。它通过 Windows UI Automation 读取聊天界面，无需安装 Codex 插件或修改 ChatGPT 客户端。
 
-[**下载 Windows x64 便携版 v1.0.2（ZIP，约 73 MiB）**](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.2/Codex_ChatNav-v1.0.2-win-x64.zip) · [最新版本](https://github.com/domm671/Codex_ChatNav/releases/latest) · [SHA-256 校验文件](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.2/Codex_ChatNav-v1.0.2-win-x64.zip.sha256)
+[**下载 Windows x64 便携版 v1.0.3（ZIP，约 73 MiB）**](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.3/Codex_ChatNav-v1.0.3-win-x64.zip) · [最新版本](https://github.com/domm671/Codex_ChatNav/releases/latest) · [SHA-256 校验文件](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.3/Codex_ChatNav-v1.0.3-win-x64.zip.sha256)
 
-**不希望 ChatGPT 打开新窗口时，请使用[当前源码构建](#build-from-source)。** 上方 v1.0.2 便携版仍可能为普通长对话打开临时窗口。切换版本前请先从托盘退出旧版。
+**v1.0.3 不再为普通长对话打开额外的 ChatGPT 窗口。** 目录会随你翻阅当前对话而更新。升级前请先从托盘退出旧版。
 
-便携版已包含 .NET 运行时，无需安装 SDK 或单独安装 .NET。
+便携版已包含 .NET 运行时，无需安装 SDK 或单独安装 .NET。开发者也可以[从源码运行](#build-from-source)。
 
 1. 下载上面的 ZIP，右键选择“全部解压”，保留文件夹内的所有文件。如果从 Release 页面下载，请选择文件名以 `win-x64.zip` 结尾的附件。
 2. 双击解压目录中的 **`ChatNav.Desktop.exe`**。程序在系统托盘运行，启动时不会弹出主窗口。
 3. 切回已登录的 Windows 版 ChatGPT，打开普通对话或 Codex 对话。点击左侧导航节点即可跳转并查看该轮目录。
 4. 要退出或更新，请右键单击托盘图标，选择“退出 ChatNav”。更新时将新版解压到新文件夹，再启动其中的程序。
 
-如需校验下载，在 ZIP 所在目录打开 PowerShell，运行 `Get-FileHash .\Codex_ChatNav-v1.0.2-win-x64.zip -Algorithm SHA256`，与校验文件中的哈希值比对。
+如需校验下载，在 ZIP 所在目录打开 PowerShell，运行 `Get-FileHash .\Codex_ChatNav-v1.0.3-win-x64.zip -Algorithm SHA256`，与校验文件中的哈希值比对。
 
 <a id="build-from-source"></a>
 
@@ -53,12 +53,12 @@ Codex_ChatNav 是独立运行的非官方托盘程序。它通过 Windows UI Aut
 
 ## 历史目录与隐私
 
-| 对话类型 | 当前源码版如何读取历史 |
+| 对话类型 | 如何读取历史 |
 | --- | --- |
 | Codex | 读取本机 `CODEX_HOME`（默认 `%USERPROFILE%\.codex`）下的会话索引和匹配的 JSONL 记录。 |
 | 普通 ChatGPT | 只根据当前窗口已加载的轮次建立实时目录。正常翻阅时，程序会合并能够确认重叠的片段。 |
 
-当前源码版不会为聊天打开新窗口，也不会为收集历史自动滚动正文。点击导航目标时才会按需定位。
+Codex_ChatNav 不会为聊天打开新窗口，也不会为收集历史自动滚动正文。点击导航目标时才会按需定位。
 
 普通对话只保留当前会话的实时索引。切换到其他对话再返回时，目录会根据当时加载的内容重新建立。切换主题、连续暂停 60 秒或离开聊天窗口 60 秒后，读取器也会重建，长对话可能需要重新翻阅。
 

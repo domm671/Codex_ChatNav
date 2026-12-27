@@ -15,18 +15,18 @@ Codex_ChatNav helps you navigate both regular chats and Codex conversations in t
 
 Codex_ChatNav is an unofficial, standalone app that runs in the Windows system tray. It reads the chat interface through Windows UI Automation. You don't need to install a Codex plugin or modify the ChatGPT app.
 
-[**Download the portable Windows x64 build v1.0.2 (ZIP, about 73 MiB)**](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.2/Codex_ChatNav-v1.0.2-win-x64.zip) · [Latest release](https://github.com/domm671/Codex_ChatNav/releases/latest) · [SHA-256 checksum](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.2/Codex_ChatNav-v1.0.2-win-x64.zip.sha256)
+[**Download the portable Windows x64 build v1.0.3 (ZIP, about 73 MiB)**](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.3/Codex_ChatNav-v1.0.3-win-x64.zip) · [Latest release](https://github.com/domm671/Codex_ChatNav/releases/latest) · [SHA-256 checksum](https://github.com/domm671/Codex_ChatNav/releases/download/v1.0.3/Codex_ChatNav-v1.0.3-win-x64.zip.sha256)
 
-**To keep ChatGPT in a single window, [build from source](#build-from-source).** The portable v1.0.2 release may open a temporary ChatGPT window for long regular chats. Exit the running version from the system tray before switching versions.
+**Version 1.0.3 no longer opens an extra ChatGPT window for long regular chats.** The outline updates as you scroll through the current conversation. Exit the running version from the system tray before upgrading.
 
-The portable build includes the .NET runtime. You can run it without installing the SDK or a separate runtime.
+The portable build includes the .NET runtime. You can run it without installing the SDK or a separate runtime. Developers can also [build from source](#build-from-source).
 
 1. Download the ZIP, right-click it, and select **Extract All**. Keep all the extracted files together. If you download from the Releases page, choose the asset whose name ends in `win-x64.zip`.
 2. Double-click **`ChatNav.Desktop.exe`** in the extracted folder. The app starts in the system tray without opening a main window.
 3. Switch to the ChatGPT app for Windows, sign in, and open a regular chat or a Codex conversation. Click a marker on the left to jump to a prompt and see the answer outline.
 4. To quit or update, right-click the tray icon and select **退出 ChatNav** (Exit ChatNav). To update, extract the new version into a separate folder and start the executable there.
 
-To verify the download, open PowerShell in the folder containing the ZIP. Run `Get-FileHash .\Codex_ChatNav-v1.0.2-win-x64.zip -Algorithm SHA256` and compare the result with the hash in the checksum file.
+To verify the download, open PowerShell in the folder containing the ZIP. Run `Get-FileHash .\Codex_ChatNav-v1.0.3-win-x64.zip -Algorithm SHA256` and compare the result with the hash in the checksum file.
 
 ## Build from source
 
@@ -51,12 +51,12 @@ When you switch conversations, Codex_ChatNav waits briefly before scanning to re
 
 ## Conversation history and privacy
 
-| Conversation type | How the current source build reads history |
+| Conversation type | How Codex_ChatNav reads history |
 | --- | --- |
 | Codex | Reads the local session index and matching JSONL records under `CODEX_HOME`, which defaults to `%USERPROFILE%\.codex`. |
 | Regular ChatGPT chat | Builds a live index from the turns loaded in the current window. As you scroll, the app merges consecutive sections when it can verify that they overlap. |
 
-The current source build never opens another ChatGPT window or scrolls the conversation to collect history. It moves to a location only when you select a navigation target.
+Codex_ChatNav never opens another ChatGPT window or scrolls the conversation to collect history. It moves to a location only when you select a navigation target.
 
 For regular chats, the app keeps a live index only for the current conversation. If you switch away and return, it rebuilds the index from the content loaded at that point. Changing the theme, pausing navigation for 60 seconds, or leaving the chat window in the background for 60 seconds also resets the reader. You may need to scroll through a long chat again.
 
