@@ -24,6 +24,112 @@ internal static partial class Program
         static string SplitMarker(string line, string marker, int split) =>
             new string(' ', 65536 - line.IndexOf(marker, StringComparison.Ordinal) - split) + line;
 
+        Check("verified Codex tail grows before the native strip or the UIA viewport catches up", () =>
+        {
+            var reader = new CodexHistory(home.Path);
+            var index = new ConversationIndex(Session);
+            File.WriteAllText(file, Line("u1", "A") + Line("u2", "B"));
+            var b = Page(1, false, true, U() with { Instance = "row-b" }, T(9, "B"));
+            index.Apply(reader.Enrich(b, "fixture", 2));
+            var previous = index.Export().Questions[1];
+            File.AppendAllText(file, Line("u3", "C"));
+            index.Apply(reader.Enrich(b with { Sequence = 2 }, "fixture", 2));
+            var after = index.Export();
+            Expect(after.HasLocalHistory && after.Questions.Length == 3 && after.Questions[1].Id == previous.Id &&
+                   after.Questions[2].Prompt == "C" && index.Find(after.Questions[2].Target).State == Lookup.Later,
+                   "new local question is indexed while only the previous tail is mounted");
+            index.Apply(reader.Enrich(b with { Sequence = 3, AtEnd = false }, "fixture", 2));
+            Expect(index.Export().Questions == after.Questions, "content growth changes the scroll percentage");
+            var c = Page(4, false, true, U() with { Instance = "row-c" }, T(20, "C"));
+            index.Apply(reader.Enrich(c, "fixture", 2));
+            Expect(index.Export().Questions == after.Questions && index.Find(after.Questions[2].Target).Slot == 20,
+                   "the new row becomes the only mounted question while the strip still lags");
+            index.Apply(reader.Enrich(c with { Sequence = 5 }, "fixture", 3));
+            Expect(index.Export().Questions == after.Questions, "buttons catch up without duplicating the question");
+            Expect(!reader.Enrich(c with { Session = Guid.NewGuid() }, "fixture", 2).HasLocalHistory,
+                   "no single-anchor shortcut in another session");
+            Expect(new CodexHistory(home.Path).Enrich(Range(1, true, true, "A", "B", "C"), "fixture", 2)
+                   .IndexedCount == 3, "mounted prompts can outnumber old buttons");
+        });
+        Check("UIA append survives a delayed JSONL write without losing the Codex prefix", () =>
+        {
+            var reader = new CodexHistory(home.Path);
+            File.WriteAllText(file, Line("u1", "A") + Line("u2", "B"));
+            var b = Page(1, false, true, U() with { Instance = "row-b" }, T(8, "B"));
+            var fake = new Fake(reader.Enrich(b, "fixture", 2));
+            using var worker = new NavigationWorker(() => fake);
+            var initial = worker.RefreshAsync().Result.View!;
+            var bc = b with { Sequence = 2, Parts = b.Parts.Add(U() with { Instance = "row-c" })
+                                                       .Add(T(9, "C")).Add(T(10, "11:30 AM")) };
+            var line = Line("u3", "C");
+            File.AppendAllText(file, line[..^1]);
+            fake.Page = reader.Enrich(bc, "fixture", 2);
+            var live = worker.RefreshAsync().Result.View!;
+            Expect(live.Questions.Length == 3 && live.WindowStart == 1 && live.Questions[0].Id == initial.Questions[0].Id &&
+                   live.Questions[2].Prompt.StartsWith("C", StringComparison.Ordinal), "live append with old strip");
+            var c = Page(3, false, true, U() with { Instance = "row-c" }, T(21, "C"), T(22, "11:30 AM"));
+            fake.Page = reader.Enrich(c, "fixture", 2);
+            var pending = worker.RefreshAsync().Result.View!;
+            Expect(pending.WindowStart == 2 && pending.Questions[2].Id == live.Questions[2].Id,
+                   "the previous anchor leaves the screen before the log catches up");
+            File.AppendAllText(file, "\n");
+            fake.Page = reader.Enrich(c with { Sequence = 4 }, "fixture", 2);
+            var final = worker.RefreshAsync().Result.View!;
+            Expect(final.HasLocalHistory && final.Questions.Select(q => q.Prompt).SequenceEqual(["A", "B", "C"]) &&
+                   final.Questions[2].Id == live.Questions[2].Id && fake.Moves.Count == 0,
+                   "JSONL confirmation keeps the new question and never scrolls");
+        });
+        Check("a new native button cannot turn the previous Codex tail into a partial last question", () =>
+        {
+            var reader = new CodexHistory(home.Path);
+            File.WriteAllText(file, Line("u1", "A") + Line("u2", "B"));
+            var b = Page(1, false, true, U() with { Instance = "row-b" }, T(8, "B"));
+            var index = new ConversationIndex(Session);
+            index.Apply(reader.Enrich(b, "fixture", 2));
+            var original = index.Export();
+            index.Apply(reader.Enrich(b with { Sequence = 2 }, "fixture", 3));
+            var waiting = index.Export();
+            Expect(waiting.Complete && waiting.Questions == original.Questions, "preserve verified map until text arrives");
+            var bc = Page(3, false, true, U() with { Instance = "row-b" }, T(8, "B"),
+                          U() with { Instance = "row-c" }, T(9, "C"));
+            index.Apply(reader.Enrich(bc, "fixture", 3));
+            var third = index.Export().Questions[2];
+            File.AppendAllText(file, Line("u3", "D"));
+            var edited = bc with { Sequence = 4, Parts = bc.Parts.SetItem(3, T(9, "D")) };
+            index.Apply(reader.Enrich(edited, "fixture", 3));
+            Expect(index.Export().Questions[2].Prompt == "D" && index.Find(third.Target).State == Lookup.Stale,
+                   "an edited temporary question cannot keep the old target by reusing a control");
+        });
+        Check("a disjoint Codex tail waits for a unique committed prompt while the native strip is short", () =>
+        {
+            var reader = new CodexHistory(home.Path);
+            File.WriteAllText(file, Line("u1", "A") + Line("u2", "B"));
+            var b = Page(1, false, true, U() with { Instance = "row-b" }, T(2, "B"));
+            var c = Page(2, false, true, U() with { Instance = "row-c" }, T(3, "C"));
+            Expect(reader.Enrich(b, "fixture", 2).IndexedCount == 2, "initial history");
+            Expect(!reader.Enrich(c, "fixture", 2).HasLocalHistory, "no overlap or log entry yet");
+            File.AppendAllText(file, Line("u3", "C"));
+            Expect(reader.Enrich(c with { Sequence = 3 }, "fixture", 2).IndexedCount == 3,
+                   "an intervening unmatched capture does not permanently hide a new prompt");
+            File.AppendAllText(file, Line("u4", "B"));
+            var repeat = Page(4, false, true, U() with { Instance = "another" }, T(4, "B"));
+            Expect(!reader.Enrich(repeat, "fixture", 3).HasLocalHistory, "do not guess from a repeated prompt");
+        });
+        Check("Codex append requires the same live anchor and a matching transcript", () =>
+        {
+            File.WriteAllText(file, Line("u1", "A") + Line("u2", "B"));
+            var b = Page(1, false, true, U() with { Instance = "row-b" }, T(8, "B"));
+            foreach (var mismatch in new[] {
+                Page(2, false, true, U() with { Instance = "row-b" }, T(9, "edited"), U(), T(10, "C")),
+                Page(2, false, true, U() with { Instance = "another" }, T(9, "B"), U(), T(10, "C")),
+                Page(2, false, true, U() with { Instance = "row-b" }, T(9, "B"), U(), T(10, "C"))
+                    with { Session = Guid.NewGuid() } })
+            {
+                var reader = new CodexHistory(home.Path);
+                Expect(reader.Enrich(b, "fixture", 2).HasLocalHistory, "initial history");
+                Expect(!reader.Enrich(mismatch, "fixture", 3).HasLocalHistory, "reject unverified append");
+            }
+        });
         Check("history scan catches every split of the event and rollback markers", () =>
         {
             const string item = "item_completed", rollback = "thread_rolled_back";

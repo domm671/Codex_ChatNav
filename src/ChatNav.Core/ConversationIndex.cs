@@ -39,6 +39,16 @@ public sealed class ConversationIndex(Guid session)
 
         internal bool Matches(Question question) => !dirty && ReferenceEquals(snapshot, question);
 
+        internal bool MatchesLocal(Message stored, Message? live)
+        {
+            if (Value.MessageId != null)
+                return Value.MessageId == stored.MessageId && Value.Prompt == stored.Prompt;
+            // Confirm a pending UIA row against the original live text. The
+            // canonical JSONL prompt may omit a timestamp or choice labels.
+            return live != null && Value.Instance != null && Value.Instance == live.Instance &&
+                   Value.Prompt == live.Prompt;
+        }
+
         internal bool SetExpanded(HeadingPath path, bool expanded)
         {
             if (expansion.GetValueOrDefault(path, path.Depth == 1) == expanded)
@@ -211,8 +221,8 @@ public sealed class ConversationIndex(Guid session)
             bool live = i >= first && i < last;
             if (live)
                 message = visible[i - first] with { Prompt = message.Prompt, MessageId = message.MessageId };
-            samePrefix = samePrefix && i < rows.Count && rows[i].Value.MessageId == message.MessageId &&
-                         rows[i].Value.Prompt == message.Prompt;
+            samePrefix = samePrefix && i < rows.Count &&
+                         rows[i].MatchesLocal(message, live ? visible[i - first] : null);
             Row row;
             if (samePrefix)
             {

@@ -26,11 +26,17 @@ internal readonly record struct NativeSelection(Guid Session, int Count, int Ind
         return result;
     }
 
+    // The strip can gain a button before the corresponding prompt arrives. Keep
+    // observing the click, but do not bind it to the previous end of the chat.
+    private bool CanMap(ConversationLayout layout, DirectoryView view) =>
+        CanReuse(layout, view) && Session == view.Session && (uint)Index < Count &&
+        (!view.Complete || Math.Max(Count, layout.BuiltIn!.Buttons.Length) <= view.Questions.Length);
+
     // Before scrolling, the current viewport is not evidence of the target.
     // Only a complete one-to-one map or the already visible tail is unambiguous.
     public Question? Preview(ConversationLayout layout, DirectoryView view)
     {
-        if (!CanReuse(layout, view) || Session != view.Session || (uint)Index >= Count ||
+        if (!CanMap(layout, view) ||
             layout.BuiltIn!.Buttons.Length != Count || layout.BuiltIn.Buttons[Index] != Bounds)
             return null;
         if (view.Complete && view.Questions.Length == Count)
@@ -45,8 +51,7 @@ internal readonly record struct NativeSelection(Guid Session, int Count, int Ind
     public Question? Resolve(ConversationLayout layout, DirectoryView view, double scale, out bool atPrompt)
     {
         atPrompt = false;
-        if (layout.Session != Session || view.Session != Session || view.Sequence != layout.Sequence ||
-            layout.BuiltIn is not {} strip || strip.Buttons.Length == 0 || (uint)Index >= Count ||
+        if (!CanMap(layout, view) || layout.BuiltIn is not {} strip ||
             (strip.Buttons.Length == Count && strip.Buttons[Index] != Bounds))
             return null;
         if (strip.Buttons.Length < Count)
@@ -93,7 +98,10 @@ internal readonly record struct NativeSelection(Guid Session, int Count, int Ind
         return null;
     }
 
+    // Prefer the WPF rail while native buttons lag behind a verified Codex
+    // index. Ordinary chats may legitimately expose only the mounted range.
     public static bool CanReuse(ConversationLayout? layout, DirectoryView? view) =>
         layout?.BuiltIn is {} strip && view != null && layout.Session == view.Session &&
-        layout.Sequence == view.Sequence && strip.Buttons.Length > 0;
+        layout.Sequence == view.Sequence && strip.Buttons.Length > 0 && strip.Buttons.Length >= layout.LoadedCount &&
+        (!view.HasLocalHistory || strip.Buttons.Length >= view.Questions.Length);
 }

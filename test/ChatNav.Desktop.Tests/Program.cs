@@ -40,6 +40,10 @@ internal static class Checks
 
     static void LiveDirectoryTests()
     {
+        Require(WindowsConversationPort.NonBody("group", "group/activity-header relative inline-flex min-w-0") &&
+                !WindowsConversationPort.NonBody("group", "bg-user-message text-user-message min-w-0") &&
+                !WindowsConversationPort.NonBody("group", "relative group/activity-header-detail"),
+                "Codex activity between a prompt and the assistant is excluded by exact class");
         var session = Guid.NewGuid();
         var index = new ConversationIndex(session);
         var tail = new ChatNav.Core.Frame(session, 1, false, true,
@@ -63,6 +67,10 @@ internal static class Checks
         Require(click.Preview(layout, partial) == null &&
                 click.Preview(layout with { Sequence = 2 }, whole)?.Prompt == "first",
                 "native preview becomes available after live overlap proves the first turn");
+        var end = layout with { ScrollPercent = 100 };
+        var last = NativeSelection.Hit(end, new(5, 25))!.Value;
+        Require(last.Preview(end, partial)?.Prompt == "tail" && last.Resolve(end, partial, 1)?.Prompt == "tail",
+                "extra native buttons can represent unloaded history in a partial ordinary chat");
         var revisit = new ConversationIndex(Guid.NewGuid());
         revisit.Apply(tail with { Session = revisit.Session });
         Require(!revisit.Export().Complete && revisit.Export().Questions.Length == 2 &&
@@ -158,7 +166,10 @@ internal static class Checks
         Require(!NativeSelection.CanReuse(region with { BuiltIn = null }, view) &&
                 !NativeSelection.CanReuse(region with { BuiltIn = strip with { Buttons = [] } }, view),
                 "unverified strip falls back");
-        var old = region with { BuiltIn = strip with { Buttons = strip.Buttons.RemoveAt(2) } };
+        // A virtualized ordinary chat can mount only the last two prompts of a longer index.
+        var old = region with { BuiltIn = strip with { Buttons = strip.Buttons.RemoveAt(2) }, LoadedCount = 2 };
+        var window = view with { WindowStart = 1 };
+        var bottom = old with { ScrollPercent = 100 };
         var earlier = NativeSelection.Hit(old, new(-299, 211))!.Value;
         Require(earlier.Resolve(region with { PromptTops = [-900, -500, 27] }, view, 1, out bool atPrompt)?.Prompt == "third" && atPrompt,
                 "prepended history uses actual landing");
@@ -166,7 +177,8 @@ internal static class Checks
                 earlier.Resolve(region with { PromptTops = [-200, 21, 46] }, view, 1) == null,
                 "reject stale or ambiguous landing");
         var tail = NativeSelection.Hit(region, new(-299, 225))!.Value;
-        Require(earlier.Resolve(old with { ScrollPercent = 100 }, view, 1, out bool inferred)?.Prompt == "third" &&
+        Require(NativeSelection.CanReuse(bottom, window) && earlier.Preview(bottom, window)?.Prompt == "third" &&
+                earlier.Resolve(bottom, window, 1, out bool inferred)?.Prompt == "third" &&
                 !inferred, "tail inference alone is not a measured prompt landing");
         var partial = view with { StartKnown = false };
         Require(click.Preview(region, view)?.Prompt == "second", "complete map previews clicked question");
@@ -178,8 +190,27 @@ internal static class Checks
                 tail.Preview(region with { ScrollPercent = 50 }, partial) == null &&
                 tail.Preview(region with { ScrollPercent = 100 }, partial with { EndKnown = false }) == null,
                 "partial preview only at confirmed tail");
-        Require(tail.Resolve(old with { ScrollPercent = 100 }, view, 1)?.Prompt == "third" &&
-                tail.Resolve(old with { ScrollPercent = 75 }, view, 1) == null, "shrinking timeline tail guard");
+        Require(tail.Resolve(bottom, window, 1)?.Prompt == "third" &&
+                tail.Resolve(old with { ScrollPercent = 75 }, window, 1) == null, "shrinking timeline tail guard");
+
+        var codex = window with { HasLocalHistory = true };
+        Require(!NativeSelection.CanReuse(bottom, codex) && earlier.Preview(bottom, codex) == null &&
+                earlier.Resolve(bottom, codex, 1) == null && tail.Resolve(bottom, codex, 1) == null,
+                "short native strip cannot hide a new indexed Codex question or claim its tail");
+        var mounted = bottom with { LoadedCount = 3 };
+        Require(!NativeSelection.CanReuse(mounted, partial) && earlier.Preview(mounted, partial) == null &&
+                earlier.Resolve(mounted, partial, 1) == null,
+                "more mounted questions than buttons requires the fallback even for a partial chat");
+        var ahead = region with { LoadedCount = 2, ScrollPercent = 100 };
+        var previous = view with { Questions = view.Questions.RemoveAt(2), HasLocalHistory = true };
+        Require(NativeSelection.CanReuse(ahead, previous) && tail.Preview(ahead, previous) == null &&
+                tail.Resolve(ahead, previous, 1) == null && tail.Resolve(bottom, previous, 1) == null,
+                "a newly added button waits for its question instead of opening the old tail");
+        var next = ahead with { Sequence = 2 };
+        var current = codex with { Sequence = 2 };
+        Require(NativeSelection.CanReuse(next, current) && tail.Preview(next, current)?.Prompt == "third" &&
+                tail.Resolve(next, current, 1)?.Prompt == "third",
+                "matching buttons restore native navigation with only the last two Codex prompts mounted");
         var panel = Placement.BesideButton(region, new(-400, 0, 900, 1200), 1.5, 1200, click.Bounds);
         Require(panel.Left == strip.Right && panel.Top >= region.Top && panel.Bottom <= region.Bottom,
                 "native panel does not cover timeline");

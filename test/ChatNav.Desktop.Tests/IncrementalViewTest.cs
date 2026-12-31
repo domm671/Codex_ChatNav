@@ -117,6 +117,16 @@ internal static class IncrementalViewTest
               list.VerticalOffset == 150 && ((Border)last.Content).Width == 20,
               "append keeps 500 buttons, scroll and hover neighborhood");
         ui.Highlight(-1);
+        list.ScrollToVerticalOffset(list.ScrollableHeight);
+        Layout(list, Placement.RailWidth, 300);
+        var longer = added with { Sequence = 3, HasLocalHistory = true, Questions = added.Questions.Add(NewQuestion(502)) };
+        ui.Render(longer, null, new(session, 3, 0, 0, 600, 600, 100, 0, 1, ScrollPercent: 100));
+        Layout(list, Placement.RailWidth, 300);
+        Check(list.VerticalOffset == list.ScrollableHeight && list.ScrollableHeight > 0 &&
+              AutomationProperties.GetName((Button)stack.Children[501]).StartsWith("第 502 条", StringComparison.Ordinal),
+              "a Codex rail at the bottom keeps the newly appended node in view");
+        list.ScrollToVerticalOffset(150);
+        Layout(list, Placement.RailWidth, 300);
         var updated = view.Questions[0] with { Number = null, Prompt = "修改过的提问" };
         Render(view with { Sequence = 3, Questions = view.Questions.SetItem(0, updated) });
         Question? selected = null;

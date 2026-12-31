@@ -122,12 +122,13 @@ public sealed class WindowsConversationPort : IConversationPort, IQuestionTimeli
         _ => null
     };
 
-    private static bool NonBody(string role,
-                                string css) => role is "button" or "toolbar" or "navigation" or "textbox" or
-                                                       "code" or "blockquote" or "menu" or "dialog" or
-                                                       "document" ||
-                                               css.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                                                   .Any(c => c is "code-block" or "tool-output" or "codeblock");
+    // Codex may render activity before the first assistant marker. Its changing
+    // status must not become part of the user prompt.
+    internal static bool NonBody(string role, string css) =>
+        role is "button" or "toolbar" or "navigation" or "textbox" or "code" or "blockquote" or
+                "menu" or "dialog" or "document" ||
+        css.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+           .Any(c => c is "code-block" or "tool-output" or "codeblock" or "group/activity-header");
 
     // A collapsed prompt's text can extend far outside the painted bubble. Use the
     // sibling of its speaker marker for scrolling, while retaining text for identity.

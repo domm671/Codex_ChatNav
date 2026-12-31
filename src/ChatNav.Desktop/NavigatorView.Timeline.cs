@@ -196,6 +196,9 @@ internal sealed partial class NavigatorView
             if (hover >= shared)
                 LeaveTimeline();
             double scroll = list.VerticalOffset;
+            bool followTail = shared > 0 && shared == nodes.Count && view.HasLocalHistory &&
+                              region.ScrollPercent >= 99.99 && scroll >= list.ScrollableHeight &&
+                              hover < 0 && !Rail.IsMouseOver;
             Guid? first = last?.Questions.FirstOrDefault()?.Id;
             if (nodes.Count > shared)
             {
@@ -213,6 +216,8 @@ internal sealed partial class NavigatorView
                 int offset = view.Questions.TakeWhile(q => q.Id != first).Count();
                 list.ScrollToVerticalOffset(offset < nodes.Count ? scroll + Placement.RowHeight * offset : 0);
             }
+            else if (followTail)
+                list.ScrollToBottom();
         }
         int target = -1;
         active.Clear();

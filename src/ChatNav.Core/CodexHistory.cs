@@ -22,6 +22,8 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
     private ImmutableArray<Message> history = [];
     private readonly HashSet<string> seen = new();
     private readonly Dictionary<string, string[]> aliases = new();
+    private sealed record LiveAnchor(Guid Session, long Sequence, int Position, string Instance, string Prompt);
+    private LiveAnchor? lastVisible;
     private int lastPrompt;
     private bool unsupportedBranch;
     private static FileStream Open(string name) =>
@@ -60,9 +62,13 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
             var id = Resolve(title);
             trace?.Invoke($"uniqueTitle={id.HasValue}");
             if (id == null)
+            {
+                lastVisible = null;
                 return frame;
+            }
             if (thread != id || path == null || !File.Exists(path))
             {
+                lastVisible = null;
                 var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 3,
                     AttributesToSkip = FileAttributes.ReparsePoint };
                 var files = Directory.EnumerateFiles(Path.Combine(home, "sessions"),
@@ -91,16 +97,12 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
 
     private Frame Match(Frame frame, int? nativeCount)
     {
+        if (lastVisible?.Session != frame.Session)
+            lastVisible = null;
+        var previous = lastVisible;
         var visible = Parser.Read(frame.Parts);
-        // The host can prepend more buttons after a long jump. A shorter strip
-        // is usable for live Codex only with several independent prompt anchors.
-        bool shorter = nativeCount.HasValue && nativeCount.Value < history.Length;
-        if (visible.Count == 0 || history.Length < visible.Count || nativeCount > history.Length ||
-            (shorter && (visible.Count < 2 || visible.Count > nativeCount ||
-                         visible.Select(v => v.Prompt).Distinct().Take(2).Count() < 2)))
+        if (visible.Count == 0 || history.IsEmpty)
             return frame;
-        // The title alone never authorizes displaying a local transcript.
-        int match = -1;
         var prompts = new (string Full, string Clean)[visible.Count];
         for (int j = 0; j < visible.Count; j++)
         {
@@ -108,27 +110,64 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
             var clean = TimeLabel.Replace(prompt, "");
             prompts[j] = (full, clean == prompt ? full : Normalize(clean));
         }
-        int last = history.Length - visible.Count;
-        for (int i = frame.AtEnd ? last : 0; i <= (frame.AtStart ? 0 : last); i++)
+        bool Matches(int start, int count)
         {
-            bool equal = true;
-            for (int j = 0; j < visible.Count; j++)
+            for (int j = 0; j < count; j++)
             {
-                var variants = aliases[history[i + j].MessageId!];
+                var variants = aliases[history[start + j].MessageId!];
                 var (full, clean) = prompts[j];
                 if (!MatchesPrompt(variants, full, clean))
-                {
-                    equal = false;
-                    break;
-                }
+                    return false;
             }
-            if (!equal)
+            return true;
+        }
+
+        Frame Bind(int start)
+        {
+            int overlap = Math.Min(history.Length - start, visible.Count);
+            var tail = visible[^1];
+            lastVisible = tail.Instance is {} instance && tail.Prompt.Length > 0
+                ? new(frame.Session, frame.Sequence, start + visible.Count - 1, instance, tail.Prompt) : null;
+            // A UIA-only suffix belongs to this capture, never to the JSONL reader.
+            var messages = overlap == visible.Count ? history : history.AddRange(visible.Skip(overlap));
+            return frame with { Local = new(thread, messages, start, frame.Parts, visible) };
+        }
+
+        // The log, the mounted range and the native buttons advance independently.
+        // Only consecutive captures may use a live control to bridge a pending
+        // append. After a gap, require an independent match against the log.
+        if (previous != null && frame.Sequence == previous.Sequence + 1)
+        {
+            int row = visible.FindIndex(m => m.Instance == previous.Instance);
+            int start = previous.Position - row;
+            if (row >= 0 && visible[row].Prompt == previous.Prompt &&
+                start >= 0 && start <= history.Length && (!frame.AtStart || start == 0) &&
+                Matches(start, Math.Min(visible.Count, history.Length - start)))
+                return Bind(start);
+        }
+
+        if (history.Length < visible.Count || nativeCount > history.Length)
+            return frame;
+        // At cold start a short strip still needs two distinct prompts. Once a
+        // verified chat has advanced, a unique new tail can replace the entire viewport.
+        int last = history.Length - visible.Count;
+        if (nativeCount < history.Length && prompts.Select(p => p.Clean).Distinct().Take(2).Count() < 2)
+        {
+            if (previous == null || !frame.AtEnd || visible.Count != 1 || last <= previous.Position ||
+                Enumerable.Range(0, last).Any(i => Matches(i, 1)))
+                return frame;
+        }
+
+        int match = -1;
+        for (int i = frame.AtEnd ? last : 0; i <= (frame.AtStart ? 0 : last); i++)
+        {
+            if (!Matches(i, visible.Count))
                 continue;
             if (match >= 0)
                 return frame;
             match = i;
         }
-        return match < 0 ? frame : frame with { Local = new(thread, history, match, frame.Parts, visible) };
+        return match < 0 ? frame : Bind(match);
     }
 
     private static bool MatchesPrompt(string[] variants, string full, string clean)
@@ -163,6 +202,7 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
         seen.Clear();
         aliases.Clear();
         lastPrompt = 0;
+        lastVisible = null;
         unsupportedBranch = false;
         history = [];
         offset = 0;
