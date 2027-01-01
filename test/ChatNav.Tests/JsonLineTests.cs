@@ -24,6 +24,49 @@ internal static partial class Program
         static string SplitMarker(string line, string marker, int split) =>
             new string(' ', 65536 - line.IndexOf(marker, StringComparison.Ordinal) - split) + line;
 
+        Check("late attachment to a single mounted Codex prompt builds the same index on the first capture", () =>
+        {
+            File.WriteAllText(file, Line("u1", "start") + Line("a1", "## Intro", true) +
+                                    Line("u2", "middle") + Line("u3", "last"));
+            var mounted = Page(2, false, true, U() with { Instance = "last" }, T(9, "last"), T(10, "10:06 AM"));
+            var early = new CodexHistory(home.Path);
+            var index = new ConversationIndex(Session);
+            var all = Full(1, U(), T(1, "start"), A(), H(2, 2, "Intro"), U(), T(3, "middle"),
+                           U() with { Instance = "last" }, T(4, "last"), T(5, "10:06 AM"));
+            index.Apply(early.Enrich(all, "fixture", 3));
+            index.Apply(early.Enrich(mounted, "fixture", 2));
+            var warm = index.Export();
+            Expect(warm.HasLocalHistory && warm.Questions.Length == 3, "reader attached before virtualization");
+
+            var late = new CodexHistory(home.Path);
+            var fake = new Fake(late.Enrich(mounted with { Sequence = 1 }, "fixture", 2));
+            using var worker = new NavigationWorker(() => fake);
+            var cold = worker.RefreshAsync().Result.View!;
+            Expect(cold.HasLocalHistory && cold.Complete && cold.WindowStart == 2 && cold.Questions[0].Number == 1 &&
+                   cold.Questions.Select(q => q.Prompt).SequenceEqual(warm.Questions.Select(q => q.Prompt)) &&
+                   cold.Questions[0].Headings.Single().Path.Title == "Intro" && fake.Captures == 1 && fake.Moves.Count == 0,
+                   "late reader recovers full directory without scrolling or waiting");
+            fake.Page = late.Enrich(mounted, "fixture", 2);
+            Expect(worker.RefreshAsync().Result.View!.Questions == cold.Questions, "stable on the next refresh");
+        });
+        Check("a short native strip requires a globally unique single prompt and consistent boundaries", () =>
+        {
+            File.WriteAllText(file, Line("u1", "重复") + Line("u2", "中间") + Line("u3", "**重复**"));
+            Frame Read(bool top, bool bottom, string text) => new CodexHistory(home.Path).Enrich(
+                Page(1, top, bottom, U(), T(4, text), T(5, "09:42 AM")), "fixture", 2);
+            Expect(!Read(false, true, "重复").HasLocalHistory && !Read(true, false, "重复").HasLocalHistory &&
+                   !Read(false, false, "重复").HasLocalHistory, "first and last do not resolve repeated aliases");
+            Expect(!Read(false, true, "中间").HasLocalHistory && !Read(true, false, "中间").HasLocalHistory &&
+                   !Read(true, true, "中间").HasLocalHistory && !Read(false, false, "wrong").HasLocalHistory,
+                   "reject wrong position or wrong prompt");
+            var index = new ConversationIndex(Session);
+            index.Apply(Read(false, false, "中间"));
+            var view = index.Export();
+            Expect(view.Complete && view.WindowStart == 1 && view.Questions.Length == 3 &&
+                   index.Find(view.Questions[0].Target).State == Lookup.Earlier &&
+                   index.Find(view.Questions[1].Target) == new Location(Lookup.Ready, 4) &&
+                   index.Find(view.Questions[2].Target).State == Lookup.Later, "bind only mounted question");
+        });
         Check("verified Codex tail grows before the native strip or the UIA viewport catches up", () =>
         {
             var reader = new CodexHistory(home.Path);
@@ -46,8 +89,12 @@ internal static partial class Program
                    "the new row becomes the only mounted question while the strip still lags");
             index.Apply(reader.Enrich(c with { Sequence = 5 }, "fixture", 3));
             Expect(index.Export().Questions == after.Questions, "buttons catch up without duplicating the question");
-            Expect(!reader.Enrich(c with { Session = Guid.NewGuid() }, "fixture", 2).HasLocalHistory,
-                   "no single-anchor shortcut in another session");
+            var switched = c with { Session = Guid.NewGuid(), Sequence = 6 };
+            var pending = switched with { Parts = c.Parts.Add(U()).Add(T(21, "unverified")) };
+            Expect(!reader.Enrich(pending, "fixture", 2).HasLocalHistory,
+                   "a new session cannot extend the previous session's live anchor");
+            Expect(reader.Enrich(switched with { Sequence = 7 }, "fixture", 2).IndexedCount == 3,
+                   "a new session can independently match a unique stored prompt");
             Expect(new CodexHistory(home.Path).Enrich(Range(1, true, true, "A", "B", "C"), "fixture", 2)
                    .IndexedCount == 3, "mounted prompts can outnumber old buttons");
         });

@@ -148,18 +148,18 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
 
         if (history.Length < visible.Count || nativeCount > history.Length)
             return frame;
-        // At cold start a short strip still needs two distinct prompts. Once a
-        // verified chat has advanced, a unique new tail can replace the entire viewport.
+        // A reader attaching after virtualization may see just one prompt and
+        // fewer buttons than stored turns. In that case require a unique match
+        // across the entire log before using either scroll boundary.
         int last = history.Length - visible.Count;
-        if (nativeCount < history.Length && prompts.Select(p => p.Clean).Distinct().Take(2).Count() < 2)
-        {
-            if (previous == null || !frame.AtEnd || visible.Count != 1 || last <= previous.Position ||
-                Enumerable.Range(0, last).Any(i => Matches(i, 1)))
-                return frame;
-        }
+        bool shortStrip = nativeCount < history.Length;
+        if (shortStrip && visible.Count > 1 && prompts.All(p => p.Clean == prompts[0].Clean))
+            return frame;
 
+        bool checkAll = shortStrip && visible.Count == 1;
+        int earliest = frame.AtEnd ? last : 0, latest = frame.AtStart ? 0 : last;
         int match = -1;
-        for (int i = frame.AtEnd ? last : 0; i <= (frame.AtStart ? 0 : last); i++)
+        for (int i = checkAll ? 0 : earliest; i <= (checkAll ? last : latest); i++)
         {
             if (!Matches(i, visible.Count))
                 continue;
@@ -167,7 +167,7 @@ public sealed class CodexHistory(string home, Action<string>? trace = null)
                 return frame;
             match = i;
         }
-        return match < 0 ? frame : Bind(match);
+        return match < earliest || match > latest ? frame : Bind(match);
     }
 
     private static bool MatchesPrompt(string[] variants, string full, string clean)
